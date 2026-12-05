@@ -1,9 +1,23 @@
 """Emulator checks for the FujiMod ports (emu_mod_menu.py calls ports_check after xpan_check):
 DIGITAL CROP, MATTE, TONE (VIGNETTE / HIGHLIGHT ROLLOFF / SPLIT TONING), RECIPE EXIF and the RAW crop
 sidecar. Python references below mirror xpan.c's geometry exactly."""
+import os
 import struct
+import sys
 
 from unicorn import UcError
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tools', 'trace'))
+import fmtrace
+
+
+def card_quiet(uc, sym):
+    """Model the card as idle (trace.h card guard): no still in progress, none in the quiet window. The
+    emulator's checks run shots and menu actions back to back with no real time between them."""
+    if 'fm_trace_log' in sym:
+        base = sym['fm_trace_log'][0]
+        uc.mem_write(base + fmtrace.OFFSET['still_last'], bytes(8))
+        uc.mem_write(base + fmtrace.OFFSET['still_depth'], bytes(4))
 
 ASPECTS = {1: (17, 6), 2: (65, 24), 3: (239, 100), 4: (47, 20), 5: (37, 20), 6: (7, 6)}
 DCROP = {0: 100, 1: 125, 2: 140, 3: 160, 4: 200}
@@ -523,6 +537,7 @@ def lut_check(uc, call, sym, apply, setting, desc, plane):
     def shot(slot, blob):
         if blob is not None:
             uc.mem_write(table, blob)                     # the file image (no card in the emulator)
+        card_quiet(uc, sym)                               # a pick between shots, the card idle
         call(apply, setting('LUT'), 0)
         call(apply, setting('LUT'), slot)                 # the menu row loads and validates it
         ok = struct.unpack('<I', uc.mem_read(sym['fm_lut_ready'][0], 4))[0] == slot if slot else None
@@ -594,3 +609,48 @@ def lut_check(uc, call, sym, apply, setting, desc, plane):
     print(f'ports lut ok: OFF and identity leave the plane, teal-orange / mono-red BIT-EXACT to xlut.camera_row '
           f'(flat runs, unequal pair lumas, row padding untouched), corrupt file refused, LUTTIME.TXT report once per new shot ({runs} runs)')
 
+
+
+def trace_check(uc, call, sym, fs_opens):
+    """Hang trace + card guard (trace.c). fs_opens() counts calls of the stock file-open wrapper."""
+    base, size = sym['fm_trace_log']
+    u32 = lambda field: struct.unpack('<I', uc.mem_read(base + fmtrace.OFFSET[field], 4))[0]
+    put32 = lambda field, v: uc.mem_write(base + fmtrace.OFFSET[field], struct.pack('<I', v))
+    blob = lambda: bytes(uc.mem_read(base, size))
+    h, rows = fmtrace.parse(blob())
+    assert size == fmtrace.size(h['entries']), ('fm_trace_log layout differs from fmtrace.py', size)
+    # The earlier checks ran whole shots through hooks B and A: every step logged its begin and its end.
+    events = {r['event'] for r in rows}
+    assert {'STILL_IN', 'STILL_OUT', 'FX', 'FX_DONE'} <= events, sorted(events)
+    assert h['still_depth'] == 0 and not fmtrace.open_spans(rows), fmtrace.open_spans(rows)
+    fx = {r['a'] for r in rows if r['event'] == 'FX_DONE'}
+    assert {1, 2, 11} <= fx, fx                     # JPEG, LUT, stock resize at least
+
+    # Card guard: a still in progress postpones a menu-side save; once quiet the flush writes it.
+    card_quiet(uc, sym)
+    put32('deferred', 0)
+    put32('still_depth', 1)                         # hook B entered, not left
+    assert call(sym['fm_card_busy'][0]) & 0xFF == 1
+    before = fs_opens()
+    call(sym['fm_ratio_save'][0])                   # ASPECT RATIO CUSTOM edit while the still is saved
+    assert fs_opens() == before, 'ratio file opened while a still was in progress'
+    assert u32('deferred') == 1 << 2, hex(u32('deferred'))          # FM_CARD_RATIO
+    call(sym['fm_card_flush'][0])
+    assert fs_opens() == before and u32('deferred') == 1 << 2, 'flushed while still busy'
+    put32('still_depth', 0)
+    assert call(sym['fm_card_busy'][0]) & 0xFF == 0
+    call(sym['fm_card_flush'][0])
+    assert fs_opens() > before, 'postponed ratio save never written'
+    assert u32('deferred') == 0
+    h, rows = fmtrace.parse(blob())
+    names = [r['event'] for r in rows]
+    defer = len(names) - 1 - names[::-1].index('CARD_DEFER')
+    after = names[defer:]                           # postponed -> (busy flush did nothing) -> flushed -> written
+    assert after.index('CARD_FLUSH') < after.index('FS_OPEN') < after.index('FS_OPEN_DONE'), after
+    if os.environ.get('FMTRACE_SAVE'):              # keep the ring for tools/trace/read_trace.py --dump
+        open(os.environ['FMTRACE_SAVE'], 'wb').write(blob())
+    lines = []
+    fmtrace.report(h, rows, lines.append)           # the host report decodes this build's ring
+    assert any('CARD_FLUSH' in line and 'ratio' in line for line in lines), lines[-20:]
+    print(f'trace ok: {h["next"]} events, every still step closed (FX {sorted(fx)}); a ratio save during a '
+          f'still waits ({fs_opens() - before} file opens after it), flushed once quiet; ring decodes')

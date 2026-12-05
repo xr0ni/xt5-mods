@@ -255,6 +255,13 @@ def main():
         emu_ports.ports_check(uc, call, sym, items, APPLY)
     if 'fm_tone_apply' in sym:                    # TONE/MATTE pixel effects
         emu_ports.ports_pixels_check(uc, call, sym, items, APPLY)
+    if 'fm_trace_log' in sym:                     # hang trace + card guard
+        opens = [0]
+
+        def count_open(uc_, address, size, data):
+            opens[0] += 1
+        uc.hook_add(UC_HOOK_CODE, count_open, begin=0x1122a60, end=0x1122a60)   # stub fs_file_open
+        emu_ports.trace_check(uc, call, sym, lambda: opens[0])
     if 'fm_desqueeze_resample' in sym:
         desqueeze_check(uc, call, sym)
     if 'fm_focal_marker' in sym:

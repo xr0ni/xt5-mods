@@ -23,6 +23,7 @@
 #include <stdint.h>
 #include "leaks.h"
 #include "scratch.h"
+#include "trace.h"
 
 uint32_t fm_item_value(unsigned item);
 unsigned read_file(const char *name, void *buf, unsigned cap);
@@ -111,15 +112,37 @@ static void lut_validate(unsigned slot, unsigned bytes)
 
 /* Read FUJIMOD\LUTS\LUT<slot>.BIN (slot 1..7); slot 0 just drops the table. Menu task or still task.
  * In the emulator (fm_xc_live 0) there is no card: the check has written the file image into fm_lut. */
+static volatile uint32_t lut_pending;   /* a menu pick postponed while a still was saved (trace.h card guard) */
 void fm_lut_select(unsigned slot)
 {
     fm_lut_ready = 0;                 /* a shot in flight now skips the LUT rather than read a half-loaded table */
+    bool still = fm_trace_log.still_depth != 0;      /* the still task's first-shot load runs as before */
+    if (!still && slot && slot <= LUT_SLOTS && fm_card_busy()) {
+        /* Menu pick while a still is being saved: read it once the card is quiet. fm_lut_tried is cleared,
+         * so if a shot comes first fm_lut_apply loads the table there, as for a value restored at boot. */
+        fm_lut_tried = 0;
+        lut_pending = slot;
+        fm_card_defer(FM_CARD_LUT);
+        return;
+    }
+    lut_pending = 0;
     fm_lut_tried = slot;
     if (!slot || slot > LUT_SLOTS)
         return;
     char name[] = "LUTS\\LUT0.BIN";
     name[8] = (char)('0' + slot);
+    fm_trace(FM_EV_LUT_LOAD, slot, still);
     lut_validate(slot, fm_xc_live ? read_file(name, &fm_lut, sizeof fm_lut) : sizeof fm_lut);
+    fm_trace(FM_EV_LUT_LOAD_DONE, slot, fm_lut_status);
+}
+
+/* The postponed pick (menu.c fm_card_job), unless a shot has loaded it meanwhile. */
+void fm_lut_select_pending(void)
+{
+    unsigned slot = lut_pending;
+    if (slot && fm_lut_ready != slot)
+        fm_lut_select(slot);
+    lut_pending = 0;
 }
 
 /* ---- slot names for the MODS menu ----------------------------------------------------------------------
@@ -187,6 +210,8 @@ void fm_lut_name_set(unsigned slot, const void *head, unsigned bytes)
 void fm_lut_names_load(int force)
 {
     if (!fm_xc_live || (lut_names_read && !force))
+        return;
+    if (fm_card_skip(FM_CARD_LUT_NAMES))             /* a still is being saved: names at the next open */
         return;
     lut_names_read = 1;
     for (unsigned s = 1; s <= LUT_SLOTS; ++s) {

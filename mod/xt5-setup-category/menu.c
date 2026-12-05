@@ -28,6 +28,7 @@
 #include "leaks.h"               /* FM_ITEM_GRAIN: recipes drive our grain drawer, not stock grain */
 #include "recipe_cat.h"          /* RECIPES catalog (C1-C7 build, step 1): enumerate card recipes */
 #include "fm_menu_shadow.h"      /* vendored edit-shadow: runtime SET UP injection (the shadow way) */
+#include "trace.h"               /* hang trace + card guard: file I/O is traced, menu card work waits for quiet */
 
 struct menu_registry_row {
     int id;
@@ -615,15 +616,15 @@ void write_file(const char *name, const void *data, unsigned size)   /* non-stat
         char path[48];
         int fd;
         file_path(path, d, 0);
-        fs_path_mkdir(path);                  /* fails harmlessly when the folder exists */
+        fm_fs_mkdir(path);                  /* fails harmlessly when the folder exists */
         file_path(path, d, name);
-        for (unsigned n = 0; n < 32 && !fs_path_unlink(path); ++n)
+        for (unsigned n = 0; n < 32 && !fm_fs_unlink(path); ++n)
             ;
-        if (fs_file_open(path, MODE_CREATE, &fd))
+        if (fm_fs_open(path, MODE_CREATE, &fd))
             continue;
         unsigned done = 0;
-        int failed = fs_file_write(fd, size, data, &done);
-        if (!fs_file_close(fd) && !failed && done == size)
+        int failed = fm_fs_write(fd, size, data, &done);
+        if (!fm_fs_close(fd) && !failed && done == size)
             return;
     }
 }
@@ -635,11 +636,11 @@ unsigned read_file(const char *name, void *buf, unsigned cap)   /* non-static: r
         char path[48];
         int fd;
         file_path(path, d, name);
-        if (fs_file_open(path, MODE_READ, &fd))
+        if (fm_fs_open(path, MODE_READ, &fd))
             continue;
         unsigned done = 0;
-        int failed = fs_file_read(fd, cap, buf, &done);
-        fs_file_close(fd);
+        int failed = fm_fs_read(fd, cap, buf, &done);
+        fm_fs_close(fd);
         if (!failed && done)
             return done;
     }
@@ -867,6 +868,11 @@ static void settings_load(void)
     settings_read = 1;
     for (unsigned i = 0; i < SETUP_CATEGORY_ITEMS; ++i)
         values[i] = fm_items[i].initial;
+    {   /* FUJIMOD\USBDEBUG.TXT (any content): enable FF80 RAM reads over USB for the hang trace (trace.c). */
+        char t[4];
+        if (read_file("USBDEBUG.TXT", t, sizeof t))
+            fm_trace_log.usb_debug = 1;
+    }
     {   /* ASPECT RATIO CUSTOM: FUJIMOD\RATIO.TXT ("2.39:1"); a missing or bad file keeps the default. */
         char t[32];
         uint16_t r[2];
@@ -878,7 +884,7 @@ static void settings_load(void)
         char path[32];
         int fd;
         file_path(path, d, "XT5MOD.BIN");
-        if (fs_file_open(path, MODE_READ, &fd))
+        if (fm_fs_open(path, MODE_READ, &fd))
             continue;
         struct saved s = {0};
         unsigned done = 0;
@@ -887,8 +893,8 @@ static void settings_load(void)
          * The data is still complete (the file is self-sized by its `count`), so validate by `done`, NOT the
          * return code. Relying on the return aborted every load -> mod items reset to default on each boot
          * even though the save was valid. */
-        fs_file_read(fd, sizeof s, &s, &done);
-        fs_file_close(fd);
+        fm_fs_read(fd, sizeof s, &s, &done);
+        fm_fs_close(fd);
         if (done < SAVED_HEADER || s.magic != SAVED_MAGIC || s.version != SAVED_VERSION)
             return;
         unsigned n = (done - SAVED_HEADER) / 4;
@@ -917,6 +923,10 @@ void fm_items_all_off(void)
 /* ASPECT RATIO CUSTOM: write the ratio as text, so it can also be set from a computer. */
 void fm_ratio_save(void)
 {
+    if (fm_card_busy()) {
+        fm_card_defer(FM_CARD_RATIO);
+        return;
+    }
     char t[16];
     unsigned n = fm_ratio_format(t, fm_aspect_custom[0], fm_aspect_custom[1]);
     t[n++] = '\r', t[n++] = '\n';
@@ -925,6 +935,10 @@ void fm_ratio_save(void)
 
 static void settings_save(void)
 {
+    if (fm_card_busy()) {                     /* a still is being saved: write once the card is quiet */
+        fm_card_defer(FM_CARD_SETTINGS);
+        return;
+    }
     struct saved s = {SAVED_MAGIC, SAVED_VERSION, SETUP_CATEGORY_ITEMS, {0}};
     for (unsigned i = 0; i < SETUP_CATEGORY_ITEMS; ++i)
         s.values[i] = values[i];
@@ -1257,8 +1271,13 @@ static void diag_menu(bool open, unsigned flags, int id, const void *caller)
             diag_room();
             put_number(diag_sessions, 10), put(" close i"), put_number((uint32_t)id, 10);
             diag_tail(caller);
-            write_file("DIAG.TXT", diag_text, diag_length);
+            fm_trace(FM_EV_MENU_CLOSE, (uint32_t)id, 0);
+            if (fm_card_busy())
+                fm_card_defer(FM_CARD_DIAG);
+            else
+                write_file("DIAG.TXT", diag_text, diag_length);
         }
+        fm_card_flush();
         return;
     }
     uint32_t closed = fm_osd_closed_frames;
@@ -1271,8 +1290,12 @@ static void diag_menu(bool open, unsigned flags, int id, const void *caller)
         ++diag_sessions;
     }
     ++diag_lookups;
-    if (!start)
+    if (!start) {
+        fm_card_flush();                      /* postponed card work, once the still has reached the card */
         return;
+    }
+    bool busy = fm_card_busy();
+    fm_trace(FM_EV_MENU_SESSION, (uint32_t)id, busy);
     diag_room();
     put_number(diag_sessions, 10), put(" open i"), put_number((uint32_t)id, 10);
     put(" f"), put_number(flags, 16), put(" closed"), put_number(closed, 10);
@@ -1307,6 +1330,13 @@ static void diag_menu(bool open, unsigned flags, int id, const void *caller)
     diag_props();                                 /* recipe probe: recent property writes */
     diag_xpan();                                  /* ASPECT RATIO: crops, Exif patch */
     diag_modes();                                 /* overlay ui_mode gate */
+    if (busy) {
+        /* A still is being processed or written: no card access from here (opening MENU during a ~10 s
+         * multi-effect save froze the camera). DIAG.TXT and the sidecars wait for a quiet lookup; the atlas
+         * waits for the next quiet session. */
+        fm_card_defer(FM_CARD_DIAG);
+        return;
+    }
     fm_atlas_dump();                               /* once per power cycle: walk the stock tree -> ATLAS.TXT */
     diag_room();
     put("ATLAS t"), put_number(fm_atlas_tabs, 10), put(" p"), put_number(fm_atlas_pages, 10);
@@ -1317,6 +1347,25 @@ static void diag_menu(bool open, unsigned flags, int id, const void *caller)
     fm_sidecar_name_pending();
     if (fm_sidecars_idle())
         fm_sidecars_flush();
+    fm_card_flush();
+}
+
+/* Postponed card work (trace.c fm_card_flush), run on the menu/input task once the card is quiet. */
+void fm_lut_select_pending(void);
+void fm_card_job(unsigned job)
+{
+    switch (job) {
+    case FM_CARD_SETTINGS: settings_save(); break;
+    case FM_CARD_RATIO:    fm_ratio_save(); break;
+    case FM_CARD_LUT:      fm_lut_select_pending(); break;
+    case FM_CARD_DIAG:
+        write_file("DIAG.TXT", diag_text, diag_length);
+        fm_sidecar_name_pending();
+        if (fm_sidecars_idle())
+            fm_sidecars_flush();
+        break;
+    default: break;
+    }
 }
 
 
@@ -1371,6 +1420,8 @@ void fm_setup_category_apply(unsigned setting, unsigned row)
     if (i == FM_ITEM_LUT)
         fm_lut_select(row);                   /* read the table now, not at the first shot */
     static char lut_text[640];
+    if (fm_card_skip(FM_CARD_LUTTIME))
+        return;
     unsigned n = fm_lut_report(lut_text, sizeof lut_text);   /* LUT timing of the shots since the last change */
     if (n)
         write_file("LUTTIME.TXT", lut_text, n);

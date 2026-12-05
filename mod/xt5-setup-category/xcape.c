@@ -17,6 +17,7 @@
 #include "xcape.h"
 #include "items.h"
 #include "xpan.h"
+#include "trace.h"
 
 uint32_t fm_item_value(unsigned item);
 void fm_setup_category_apply(unsigned setting, unsigned row);
@@ -648,6 +649,7 @@ void fm_xcape_input(unsigned key)
 
 void fm_xcape_open(void)
 {
+    fm_trace(FM_EV_XC_OPEN, 0, 0);
     fm_xcape_on = 1;
     fm_xc_edit = 0;
     fm_lut_names_load(0);                                             /* LUT slot names, once per power-on */
@@ -655,6 +657,7 @@ void fm_xcape_open(void)
 }
 void fm_xcape_close(void)
 {
+    fm_trace(FM_EV_XC_CLOSE, 0, 0);
     fm_xcape_on = 0;
     fm_xc_edit = 0, fm_xc_ratio = 0, fm_xc_alloff = 0;
 }
@@ -695,7 +698,9 @@ static void stock_op(volatile uint32_t *ev, unsigned code, unsigned op)
         return;
     ev[0] = code;
     *(volatile uint16_t *)(uintptr_t)0x3B3E896u = (uint16_t)op;
+    fm_trace(FM_EV_STOCK_OP, op, code);
     ((void (*)(unsigned))(uintptr_t)0x029408FCu)(0x47u);
+    fm_trace(FM_EV_STOCK_OP_DONE, op, 0);
 }
 void fm_input_hook(void)
 {
@@ -706,6 +711,10 @@ void fm_input_hook(void)
         fm_osd_repaint_owed();                /* a redraw skipped while a frame was in flight: ask again now */
     if (phase == 0x800)                       /* release: ignore */
         return;
+    fm_trace(FM_EV_KEY, code, phase);         /* trace.h: input still arriving (key_last stops when it does) */
+    fm_trace_log.key_last = fm_trace_log.now;
+    ++fm_trace_log.keys;
+    fm_card_flush();                          /* postponed settings/LUT card work, once the still is saved */
 
     if (!fm_xcape_on) {
         if (code == XC_OPEN_CODE && phase == 0) {

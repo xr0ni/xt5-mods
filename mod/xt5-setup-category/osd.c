@@ -9,6 +9,7 @@
 #include <stdatomic.h>
 #include "x70mod.h"
 #include "osd.h"
+#include "trace.h"
 
 extern int osd_convert_install(int row, int arg);
 extern int osd_install_plane(int row, const void *buffer_row, void *primary, uint16_t *lengths, int zero,
@@ -243,6 +244,7 @@ int fm_osd_install(int row, const void *buffer_row, void *primary, uint16_t *len
     if (!*(const volatile uint32_t *)(menu_cursor + 0x1ab8))
         ++fm_osd_closed_frames;
     bool shooting = shooting_screen();
+    fm_trace_osd_frame(shooting);             /* trace.h: display heartbeat; FF80 opt-in on the shooting screen */
     if (!shooting)
         ++fm_osd_skipped_frames;
     if (shooting && size && primary && lengths && size[0] && size[0] <= MAX_WIDTH && size[1] &&

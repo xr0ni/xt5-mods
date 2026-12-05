@@ -92,6 +92,11 @@ The firmware- and target-specific inputs are vendored here:
 | `loader/loader.bin` | the first-stage loader stub |
 | `OUT_DIR/` | the finished card image: `ffboot.bin`, `marble_init.bin`, `FUJIMOD/XCAPE.BIN` |
 
+## Debugging a freeze
+
+See [HANG_TRACE.md](HANG_TRACE.md): the mods keep a trace of recent events in RAM that
+`tools/trace/read_trace.py` reads over USB after a hang.
+
 ## Unit tests (optional)
 
 ```sh
