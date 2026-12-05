@@ -64,6 +64,7 @@ uint64_t fm_still_probe_resize(uint64_t x0, uint64_t x1, uint64_t x2, uint64_t x
 {
     record('B', 0, 0, (const void *)x1);
     fm_jpeg_apply();                           /* jpeg.c: JPEG MAX, before the encodes */
+    fm_lut_apply((const void *)x1);            /* lut.c: LUT grade first, so every effect sits on the graded picture */
     fm_halation_apply((const void *)x1);       /* halo.c: HALATION on the clean frame, before leaks */
     fm_leaks_apply((const void *)x1);          /* leaks.c: LIGHT LEAKS */
     const void *picture = fm_xpan_picture_plane((const void *)x1);   /* tone.c: TONE on the composed picture */

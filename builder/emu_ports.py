@@ -492,3 +492,105 @@ def ports_pixels_check(uc, call, sym, items, apply):
     set_rows()
     print('ports merge ok: single-pass grain+tone BYTE-IDENTICAL to sequential grain-then-tone '
           '(whole-frame + cropped picture; MATTE as its own pass on the merged output)')
+
+    if 'fm_lut_apply' in sym:
+        lut_check(uc, call, sym, apply, setting, desc, plane)
+
+
+def lut_check(uc, call, sym, apply, setting, desc, plane):
+    """LUT (lut.c) through hook B: the ARM kernel bit-exact to tools/lut/xlut.py's camera_row, identity a
+    no-op, a bad file refused (plane untouched), OFF never reads the plane."""
+    import os
+    import sys
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tools', 'lut'))
+    import xlut
+
+    table = sym['fm_lut'][0]
+    w, h, pitch = 512, 48, 1040
+    uc.mem_write(desc, struct.pack('<12I', 0, 0, plane, 0, 0, 0, pitch * h, 0, pitch, w * 2, h, 0x3100402))
+    src = bytearray(pitch * h)
+    for y in range(h):
+        for x in range(0, w, 2):
+            k = y * pitch + x * 2
+            if x % 64 < 16:                       # flat runs (the kernel's repeat path)
+                src[k:k + 4] = bytes([90 + y, 90 + y, 128, 128])
+            else:                                 # every luma/chroma mix, unequal pair lumas
+                src[k:k + 4] = bytes([(x * 7 + y * 13) & 255, (x * 5 + y * 3 + 40) & 255,
+                                      (x * 3 + y * 29) & 255, (x * 11 + y * 17 + 90) & 255])
+        src[y * pitch + w * 2:(y + 1) * pitch] = b'\x5a' * (pitch - w * 2)
+    src = bytes(src)
+
+    def shot(slot, blob):
+        if blob is not None:
+            uc.mem_write(table, blob)                     # the file image (no card in the emulator)
+        call(apply, setting('LUT'), 0)
+        call(apply, setting('LUT'), slot)                 # the menu row loads and validates it
+        ok = struct.unpack('<I', uc.mem_read(sym['fm_lut_ready'][0], 4))[0] == slot if slot else None
+        uc.mem_write(plane, src)
+        assert call(sym['fm_still_probe_resize'][0], 1, desc, 2, 3, count=600_000_000) == 0x66
+        return ok, bytes(uc.mem_read(plane, pitch * h))
+
+    def expect(nodes):
+        out = bytearray(src)
+        for y in range(h):
+            out[y * pitch:y * pitch + w * 2] = xlut.camera_row(nodes, src[y * pitch:y * pitch + w * 2])
+        return bytes(out)
+
+    ok, data = shot(0, None)
+    assert data == src, 'LUT OFF changed the plane'
+    ident = xlut.build_nodes(xlut.make_cube(17, xlut.SAMPLES['identity'], 'identity'))
+    ok, data = shot(1, xlut.pack(ident, 'identity'))
+    assert ok and data == src, ('identity LUT changed the plane', ok)
+    for slot, name in ((3, 'teal-orange'), (7, 'mono-red')):
+        nodes = xlut.build_nodes(xlut.make_cube(33, xlut.SAMPLES[name], name))
+        ok, data = shot(slot, xlut.pack(nodes, name))
+        want = expect(nodes)
+        assert ok, (name, 'LUT refused')
+        assert data != src, (name, 'LUT did nothing')
+        bad = [i for i in range(len(want)) if data[i] != want[i]]
+        assert not bad, (name, 'ARM != xlut.camera_row', len(bad), bad[:4])
+    blob = bytearray(xlut.pack(nodes, 'corrupt'))
+    blob[100] ^= 1
+    ok, data = shot(2, bytes(blob))
+    assert not ok and data == src, ('a corrupt LUT was used', ok)
+    if os.environ.get('LUT_PROFILE'):
+        from unicorn import UC_HOOK_CODE
+        import random
+        rnd = random.Random(3)
+        photo = bytearray(src)                     # smooth gradients + mild noise, like a photo
+        for y in range(h):
+            for x in range(0, w, 2):
+                k = y * pitch + x * 2
+                base = 60 + (x * 140) // w + y
+                n = lambda: rnd.randrange(-3, 4)
+                photo[k:k + 4] = bytes([min(255, max(0, base + n())), min(255, max(0, base + n())),
+                                        min(255, max(0, 110 + y // 2 + n())), min(255, max(0, 150 - x // 8 + n()))])
+        src = bytes(photo)
+        ranges = {}
+        for name in ('fm_lut_apply', 'fm_plane_read', 'fm_plane_write', 'fm_scratch_cache'):
+            a, size = sym[name][0], sym[name][1]
+            ranges[name] = (a, a + size)
+        counts = dict.fromkeys(ranges, 0)
+        counts['other'] = 0
+        def hook(uc_, addr, size, _):
+            for k, (a, b) in ranges.items():
+                if a <= addr < b:
+                    counts[k] += 1
+                    return
+            counts['other'] += 1
+        hk = uc.hook_add(UC_HOOK_CODE, hook)
+        shot(3, xlut.pack(xlut.build_nodes(xlut.make_cube(33, xlut.SAMPLES['teal-orange'], 't')), 't'))
+        uc.hook_del(hk)
+        pairs = w * h // 2
+        print('LUT PROFILE per pair:', {k: round(v / pairs, 2) for k, v in counts.items()})
+    ok, data = shot(3, xlut.pack(nodes, 'again'))         # one more graded shot, then the report
+    n = call(sym['fm_lut_report'][0], 0x71000000, 640) & 0xFFFFFFFF
+    text = bytes(uc.mem_read(0x71000000, n)).decode('ascii')
+    lines = text.split('\r\n')
+    assert n and lines[0].startswith('LUT timing (us)') and lines[1].split()[1] == f'{w}x{h}', ('LUTTIME.TXT', text)
+    assert call(sym['fm_lut_report'][0], 0x71000000, 640) & 0xFFFFFFFF == 0, 'report repeated with no new shots'
+    runs = struct.unpack('<I', uc.mem_read(sym['fm_lut_runs'][0], 4))[0]
+    call(apply, setting('LUT'), 0)
+    print(f'ports lut ok: OFF and identity leave the plane, teal-orange / mono-red BIT-EXACT to xlut.camera_row '
+          f'(flat runs, unequal pair lumas, row padding untouched), corrupt file refused, LUTTIME.TXT report once per new shot ({runs} runs)')
+

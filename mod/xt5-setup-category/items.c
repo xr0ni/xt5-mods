@@ -49,7 +49,7 @@ static const struct fm_choice framing[] = {
  * stay in IMAGE SIZE), widest first; value order = xpan.c ratios[]. Every value but OFF crops the JPEG. */
 static const struct fm_choice aspect[] = {{.stock = STOCK_OFF}, {.text = u"17:6"}, {.text = u"65:24 XPAN"},
                                           {.text = u"2.39:1 ANAMORPHIC"}, {.text = u"2.35:1 CINEMASCOPE"},
-                                          {.text = u"1.85:1 CINEMA"}, {.text = u"7:6"}};
+                                          {.text = u"1.85:1 CINEMA"}, {.text = u"7:6"}, {.text = u"CUSTOM"}};
 /* SURROUND VIEW (framing.c, as x70view's): how live view marks the crop. LINE: its edges; SEMI-TRANSPARENT /
  * BLACK: the 3:2 area outside it shaded under the stock info. */
 static const struct fm_choice surround_view[] = {{.text = u"LINE"}, {.text = u"SEMI-TRANSPARENT"}, {.text = u"BLACK"}};
@@ -76,6 +76,9 @@ static const struct fm_choice split_opts[] = {{.stock = STOCK_OFF}, {.text = u"T
                                               {.text = u"GREEN/MAGENTA"}, {.text = u"PURPLE/ORANGE"},
                                               {.text = u"PARTY FLASH WEAK"}, {.text = u"PARTY FLASH STRONG"}};   /* green shadows, highlights clean */
 /* DIGITAL CROP (xpan.c): centered 3:2 window of 1/factor, saved at its own size; ASPECT RATIO applies inside it. */
+/* LUT (lut.c): FUJIMOD\LUTS\LUT1.BIN .. LUT7.BIN, made from .cube files by tools/lut/cube_to_xlut.py. */
+static const struct fm_choice lut_opts[] = {{.stock = STOCK_OFF}, {.text = u"LUT 1"}, {.text = u"LUT 2"}, {.text = u"LUT 3"},
+                                            {.text = u"LUT 4"}, {.text = u"LUT 5"}, {.text = u"LUT 6"}, {.text = u"LUT 7"}};
 static const struct fm_choice dcrop_opts[] = {{.stock = STOCK_OFF}, {.text = u"1.25x"}, {.text = u"1.4x"},
                                               {.text = u"1.6x"}, {.text = u"2.0x"}};
 
@@ -90,7 +93,7 @@ const struct fm_item fm_items[SETUP_CATEGORY_ITEMS] = {
     {.label = u"JPEG ULTRAFINE", .count = 2, .initial = 0, .choices = off_on},
     {.label = u"FRAMING GUIDELINE", .count = 7, .initial = 0, .choices = framing},
     /* ASPECT RATIO (xpan.c) and SURROUND VIEW (framing.c). Indexes FM_ITEM_ASPECT / FM_ITEM_SURROUND (xpan.h). */
-    {.label = u"ASPECT RATIO", .count = 7, .initial = 0, .choices = aspect},
+    {.label = u"ASPECT RATIO", .count = 8, .initial = 0, .choices = aspect},
     {.label = u"SURROUND VIEW", .count = 3, .initial = 0, .choices = surround_view},
     /* DESQUEEZE (desqueeze.c). Index FM_ITEM_DESQUEEZE (xpan.h). */
     {.label = u"DESQUEEZE", .count = 7, .initial = 0, .choices = desqueeze_opts},
@@ -105,6 +108,8 @@ const struct fm_item fm_items[SETUP_CATEGORY_ITEMS] = {
     {.label = u"HIGHLIGHT ROLLOFF", .count = 3, .initial = 0, .choices = rolloff_opts},
     {.label = u"SPLIT TONING", .count = 9, .initial = 0, .choices = split_opts},
     {.label = u"DIGITAL CROP", .count = 5, .initial = 0, .choices = dcrop_opts},
+    /* LUT (leaks.h FM_ITEM_LUT 17): Xcape catalog TONE page only, like the x70 ports. */
+    {.label = u"LUT", .count = 8, .initial = 0, .choices = lut_opts},
 };
 
 /* Contiguous ranges into fm_items, in page order. */

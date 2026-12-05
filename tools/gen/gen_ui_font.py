@@ -3,10 +3,11 @@ import os
 _ROOT = os.environ.get("XCAPE_ROOT") or os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 FDIR = os.path.join(_ROOT, "research", "xt5-431", "design", "fonts")
 OUT = os.path.join(_ROOT, "mod", "xt5-setup-category")
-CHARS="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ./:-+%"
+CHARS="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ./:-+%'(),&"
 # (font file, C-name prefix, [sizes])
-JOBS=[("Michroma-Regular.ttf","mich",[8,10,11,12,17,19,30,46]),
-      ("JetBrainsMono-wght.ttf","mono",[9,10,12,13,19])]
+# MODS menu (xcape.c): three sizes, which also pick the camera-font sizes (text.c cf_map). Michroma itself
+# is only drawn before the camera font is captured (and in the emulator).
+JOBS=[("Michroma-Regular.ttf","mich",[10,17,19])]
 
 SS=4          # supersample: render at size*SS then area-downscale, so thin Michroma strokes survive the 1-bit cut
 THRESH=96     # coverage cut (0..255); lower keeps more of each stroke -- fixes chipped U/Y/etc at small sizes

@@ -473,7 +473,7 @@ def nr_check(uc, call, sym, items):
     print('nr ok: -5/-6/-7 -> 8/4/0 across the whole stock NR range (0x9621..0x9629); other keys + OFF stock')
 
 
-ASPECTS = {1: (17, 6), 2: (65, 24), 3: (239, 100), 4: (47, 20), 5: (37, 20), 6: (7, 6)}   # items.c order
+ASPECTS = {1: (17, 6), 2: (65, 24), 3: (239, 100), 4: (47, 20), 5: (37, 20), 6: (7, 6), 7: (220, 100)}   # items.c order; 7 CUSTOM (default 2.2:1)
 XPAN = 2                                                     # ASPECT RATIO value of 65:24
 
 
@@ -518,9 +518,9 @@ def desqueeze_check(uc, call, sym):
 
 
 def xcape_check(uc, call, sym):
-    """Xcape full-screen menu: build a mock OSD plane, turn the takeover on, call fm_osd_draw, and confirm it
-    paints a graphite base over the whole plane plus bone text/bars -- i.e. the custom menu renders on the
-    target ISA without faulting. (fm_osd_draw takes over when fm_xcape_on; it is reset to 0 after.)"""
+    """MODS menu (xcape.c): build a mock OSD plane, open the menu, draw every tab, the value list and the tab-bar
+    focus, render PNGs, and drive the input hook: front-dial push opens/closes, MENU passes through to stock,
+    DOWN moves the row, RIGHT changes the value in the item store, OK opens the list and OK keeps a choice."""
     width, height, stride = 960, 640, 0xF00
     primary, lengths, sdesc = 0x60000000, 0x61000000, 0x61200000
     for base, sz in ((primary, 0x1000000), (lengths, 0x200000), (sdesc & ~0xFFF, 0x1000)):
@@ -528,67 +528,22 @@ def xcape_check(uc, call, sym):
             uc.mem_map(base, sz)
         except UcError:
             pass
-    # struct fm_osd { u8 *lines; u16 *lengths; unsigned width, height, stride; }
     uc.mem_write(sdesc, struct.pack('<QQIII', primary, lengths, width, height, stride))
     blank = bytes.fromhex('00000000ff' * 3 + '00000000bf')
-    for y in range(height):
-        uc.mem_write(primary + y * stride, blank)
-    uc.mem_write(lengths, struct.pack(f'<{height}H', *([20] * height)))
-    # render LOOK > FILM SIM so badges (film sim) and row glyphs show (LOOK is tab 4 after the XCAPE-first reorg)
-    for nm, v in (('fm_xcape_on', 1), ('fm_xc_focus', 1), ('fm_xc_tab', 4), ('fm_xc_page', 1), ('fm_xc_row', 0),
-                  ('fm_xc_live', 0), ('fm_xc_edit', 0)):
-        if nm in sym:
-            uc.mem_write(sym[nm][0], struct.pack('<I', v))
-    # inject representative values (mark the cache valid so refresh_values is skipped) so the render shows
-    # real-looking rows instead of the type placeholder -- the live read faults under the emulator.
-    if all(k in sym for k in ('cache_tab', 'cache_page', 'val_cache')):
-        uc.mem_write(sym['cache_tab'][0], struct.pack('<I', 4))
-        uc.mem_write(sym['cache_page'][0], struct.pack('<I', 1))
-        for i, v in enumerate((b'ETERNA/CINEMA', b'', b'ON', b'OFF')):
-            uc.mem_write(sym['val_cache'][0] + i * 16, v + b'\x00')
-        if 'val_key' in sym:                                   # film sim = ETERNA (key 18) -> badge "ET"
-            uc.mem_write(sym['val_key'][0], struct.pack('<H', 18))
-    uc.mem_write(CURSOR + 0x1AB8, struct.pack('<I', 1))     # stock MENU open -> Xcape draws over it
-    import os as _os
-    atlas_path = _os.environ.get('EMU_CFONT')               # camera-font preview: a FONTATL.BIN-layout atlas
-    if atlas_path and 'fm_cf_ready' in sym:
-        a = open(atlas_path, 'rb').read()
-        assert a[:4] == b'CFAT', 'not an atlas'
-        h, captop, cap = struct.unpack_from('<3I', a, 4)
-        uc.mem_write(sym['fm_cf_h'][0], struct.pack('<I', h))
-        uc.mem_write(sym['fm_cf_captop'][0], struct.pack('<I', captop))
-        uc.mem_write(sym['fm_cf_caph'][0], struct.pack('<I', cap))
-        w8 = a[16:80]
-        off8 = struct.unpack_from('<64I', a, 80)
-        packed, offs, used = bytearray(32768), [], 0    # text.c layout: 4-bit coverage, nibble offsets, glyphs byte-aligned
-        for i in range(64):
-            offs.append(used)
-            for k in range(w8[i] * h):
-                q = (a[336 + off8[i] + k] * 15 + 127) // 255
-                packed[(used + k) >> 1] |= q << (((used + k) & 1) * 4)
-            used += w8[i] * h
-            used += used & 1
-        assert used <= 65536, 'atlas does not fit'
-        uc.mem_write(sym['fm_cf_w'][0], w8)
-        uc.mem_write(sym['fm_cf_off'][0], struct.pack('<64I', *offs))
-        uc.mem_write(sym['fm_cf_px'][0], bytes(packed))
-        uc.mem_write(sym['fm_cf_ready'][0], struct.pack('<I', 1))
-        print('camera-font atlas loaded for preview:', atlas_path)
-    call(sym['fm_osd_draw'][0], sdesc, count=80_000_000)
-    graphite = bone = 0
-    for y in range(0, height, 7):
-        L = struct.unpack('<H', uc.mem_read(lengths + 2 * y, 2))[0]
-        data = uc.mem_read(primary + y * stride, min(L, stride))
-        for r in range(0, len(data) - 4, 5):
-            a, R = data[r], data[r + 3]          # record = A,B,G,R; graphite/strip dark, bone light
-            if a == 0xFF and R < 0x40:
-                graphite += 1
-            elif a == 0xFF and R > 0x80:
-                bone += 1
-    assert graphite > 50, ('graphite base thin', graphite)
-    assert bone > 0, ('no bone text/bars drawn', bone)
 
-    def save_png(name):                     # render the drawn plane to a PNG over a mid-gray (live-view sim)
+    def w32(nm, v):
+        uc.mem_write(sym[nm][0], struct.pack('<I', v & 0xffffffff))
+
+    def r32(nm):
+        return struct.unpack('<I', uc.mem_read(sym[nm][0], 4))[0]
+
+    def draw():
+        for y in range(height):
+            uc.mem_write(primary + y * stride, blank)
+        uc.mem_write(lengths, struct.pack(f'<{height}H', *([20] * height)))
+        call(sym['fm_osd_draw'][0], sdesc, count=120_000_000)
+
+    def save_png(name):                     # the drawn plane over a mid-gray (live-view sim)
         try:
             from PIL import Image
             import os as _os
@@ -613,194 +568,164 @@ def xcape_check(uc, call, sym):
             print(name, 'saved')
         except Exception as _e:
             print('png skip:', _e)
-    save_png('emu-menu.png')
-    if 'cf_pool_used' in sym:
-        print('camfont cache used', struct.unpack('<I', uc.mem_read(sym['cf_pool_used'][0], 4))[0])
 
-    def paint_nonzero():
-        c = 0
-        for y in range(0, height, 11):
-            L = struct.unpack('<H', uc.mem_read(lengths + 2 * y, 2))[0]
-            if L > 5:
-                c += 1
-        return c
+    import os as _os
+    atlas_path = _os.environ.get('EMU_CFONT')     # camera-font preview: a FONTATL.BIN-layout atlas (capitals)
+    if atlas_path and 'fm_cf_ready' in sym:
+        a = open(atlas_path, 'rb').read()
+        assert a[:4] == b'CFAT', 'not an atlas'
+        h, captop, cap = struct.unpack_from('<3I', a, 4)
+        w32('fm_cf_h', h); w32('fm_cf_captop', captop); w32('fm_cf_caph', cap)
+        w8 = a[16:80]
+        off8 = struct.unpack_from('<64I', a, 80)
+        packed, offs, used = bytearray(32768), [], 0
+        for i in range(64):
+            offs.append(used)
+            for k in range(w8[i] * h):
+                q = (a[336 + off8[i] + k] * 15 + 127) // 255
+                packed[(used + k) >> 1] |= q << (((used + k) & 1) * 4)
+            used += w8[i] * h
+            used += used & 1
+        uc.mem_write(sym['fm_cf_w'][0], w8)
+        uc.mem_write(sym['fm_cf_off'][0], struct.pack('<64I', *offs))
+        uc.mem_write(sym['fm_cf_px'][0], bytes(packed))
+        w32('fm_cf_ready', 1)
+        print('camera-font atlas loaded for preview:', atlas_path)
 
-    # list picker draw path
-    if 'fm_xc_edit' in sym:
-        uc.mem_write(sym['fm_xc_edit'][0], struct.pack('<I', 1))
-        uc.mem_write(sym['fm_xc_row'][0], struct.pack('<I', 0))
-        call(sym['fm_osd_draw'][0], sdesc, count=80_000_000)
-        assert paint_nonzero() > 20, 'picker did not paint'
-        save_png('emu-picker.png')
-        uc.mem_write(sym['fm_xc_edit'][0], struct.pack('<I', 0))
+    w32('fm_xc_live', 0)
+    w32('fm_xcape_on', 1)
+    uc.mem_write(CURSOR + 0x1AB8, struct.pack('<I', 1))     # stock MENU open: the menu paints over it
 
-    # two-column (SETUP > BUTTON/DIAL) and segmented (MONITOR > EVF/LCD) layout renders
-    def render_page(tab, page, extra=()):
-        for nm, v in (('fm_xc_tab', tab), ('fm_xc_page', page), ('fm_xc_focus', 1), ('fm_xc_row', 0),
-                      ('fm_xc_edit', 0), ('cache_tab', 0xffffffff)) + tuple(extra):
-            if nm in sym:
-                uc.mem_write(sym[nm][0], struct.pack('<I', v & 0xffffffff))
-        call(sym['fm_osd_draw'][0], sdesc, count=80_000_000)
-    if 'fm_xc_seg' in sym:
-        render_page(8, 3); save_png('emu-2col.png')          # SETUP > BUTTON/DIAL (SETUP is tab 8)
-        render_page(7, 0, (('fm_xc_seg', 0),)); save_png('emu-segment.png')   # MONITOR > EVF/LCD (MONITOR is tab 7)
+    def tab(t, row=0, focus=1, edit=0, sel=0):
+        for nm, v in (('fm_xc_tab', t), ('fm_xc_row', row), ('fm_xc_focus', focus), ('fm_xc_edit', edit),
+                      ('fm_xc_sel', sel)):
+            w32(nm, v)
+        draw()
 
-    # WB SHIFT 2D grid editor (LOOK > WB, tab 4). ed_x/ed_y are static -- set them if the symbol is exported.
-    if 'fm_xc_editor' in sym:
-        for nm, v in (('fm_xc_tab', 4), ('fm_xc_page', 2), ('fm_xc_focus', 1), ('fm_xc_editor', 1),
-                      ('ed_x', 2), ('ed_y', (-3) & 0xffffffff), ('ed_x0', 0), ('ed_y0', 0)):
-            if nm in sym:
-                uc.mem_write(sym[nm][0], struct.pack('<I', v & 0xffffffff))
-        call(sym['fm_osd_draw'][0], sdesc, count=80_000_000)
-        save_png('emu-wbshift.png')
-        for nm, v in (('fm_xc_tab', 4), ('fm_xc_page', 1), ('fm_xc_editor', 2),   # MONO COLOR (ED_MONO), LOOK > FILM SIM
-                      ('ed_x', (-4) & 0xffffffff), ('ed_y', 3), ('ed_x0', 0), ('ed_y0', 0)):
-            if nm in sym:
-                uc.mem_write(sym[nm][0], struct.pack('<I', v & 0xffffffff))
-        call(sym['fm_osd_draw'][0], sdesc, count=80_000_000)
-        save_png('emu-mono.png')
-        for nm, v in (('fm_xc_tab', 4), ('fm_xc_page', 2), ('fm_xc_editor', 4),   # KELVIN (ED_KELVIN), LOOK > WB; custom value -> no preset highlighted
-                      ('ed_k', 4300), ('ed_k0', 4300), ('ed_ksel', (-1) & 0xffffffff)):
-            if nm in sym:
-                uc.mem_write(sym[nm][0], struct.pack('<I', v & 0xffffffff))
-        call(sym['fm_osd_draw'][0], sdesc, count=80_000_000)
-        save_png('emu-kelvin.png')
-        for nm, v in (('fm_xc_tab', 7), ('fm_xc_page', 0), ('fm_xc_editor', 3),     # COLOR ADJ (ED_COLORADJ, +/-5), MONITOR > EVF/LCD (tab 7)
-                      ('ed_half', 5), ('ed_x', 2), ('ed_y', (-3) & 0xffffffff), ('ed_x0', 0), ('ed_y0', 0)):
-            if nm in sym:
-                uc.mem_write(sym[nm][0], struct.pack('<I', v & 0xffffffff))
-        call(sym['fm_osd_draw'][0], sdesc, count=80_000_000)
-        save_png('emu-coloradj.png')
-        # AF-C CUSTOM editor (ED_AFC = 5), FOCUS > AF MODE (tab 5): the 6-set selector (mode 0, cursor on SET 6
-        # CUSTOM) then SET 6's three custom-param sliders (mode 1).
-        if 'ed_afc_set' in sym:
-            for nm, v in (('fm_xc_tab', 5), ('fm_xc_page', 0), ('fm_xc_editor', 5),
-                          ('ed_afc_set', 5), ('ed_afc_set0', 0), ('ed_afc_mode', 0), ('ed_afc_prow', 0)):
-                if nm in sym:
-                    uc.mem_write(sym[nm][0], struct.pack('<I', v & 0xffffffff))
-            call(sym['fm_osd_draw'][0], sdesc, count=80_000_000)
-            assert paint_nonzero() > 20, 'afc set selector did not paint'
-            save_png('emu-afc-sets.png')
-            uc.mem_write(sym['ed_afc_mode'][0], struct.pack('<I', 1))
-            call(sym['fm_osd_draw'][0], sdesc, count=80_000_000)
-            assert paint_nonzero() > 20, 'afc custom params did not paint'
-            save_png('emu-afc-params.png')
-            uc.mem_write(sym['ed_afc_mode'][0], struct.pack('<I', 0))
-            print('afc editor ok: 6-set selector + SET 6 custom params paint')
-        uc.mem_write(sym['fm_xc_editor'][0], struct.pack('<I', 0))
+    tab(0, 1)
+    graphite = bone = 0
+    for y in range(0, height, 7):
+        L = struct.unpack('<H', uc.mem_read(lengths + 2 * y, 2))[0]
+        data = uc.mem_read(primary + y * stride, min(L, stride))
+        for r in range(0, len(data) - 4, 5):
+            a, R = data[r], data[r + 3]
+            if a == 0xFF and R < 0x40:
+                graphite += 1
+            elif a == 0xFF and R > 0x80:
+                bone += 1
+    assert graphite > 50, ('graphite base thin', graphite)
+    assert bone > 20, ('no bone text/bars drawn', bone)
+    save_png('emu-mods-film.png')
+    for t, row, nm in ((1, 0, 'emu-mods-tone.png'), (2, 0, 'emu-mods-compose.png'), (3, 0, 'emu-mods-image.png'),
+                       (4, 0, 'emu-mods-recipe.png')):
+        tab(t, row); save_png(nm)
+    tab(1, 3, edit=1, sel=7); save_png('emu-mods-list.png')          # SPLIT TONING list, cursor on PARTY FLASH WEAK
+    tab(0, 0, focus=0); save_png('emu-mods-tabs.png')                 # tab bar focus
 
-    # FADER page (LOOK > COLOR/TONE, tab 4): inject option indices so the sliders show varied values
-    if 'val_key' in sym:
-        for nm, v in (('fm_xc_tab', 4), ('fm_xc_page', 3), ('fm_xc_focus', 1), ('fm_xc_row', 4),
-                      ('fm_xc_edit', 0), ('fm_xc_editor', 0), ('cache_tab', 4), ('cache_page', 3)):
-            if nm in sym:
-                uc.mem_write(sym[nm][0], struct.pack('<I', v & 0xffffffff))
-        for i in range(7):
-            uc.mem_write(sym['val_key'][0] + i * 2, struct.pack('<H', 0xffff))   # clear stale
-        # rows: 0 DYNAMIC RANGE, 1 DR PRIORITY, 2 HIGHLIGHT(1750) +1.5, 3 SHADOW(1753) -0.5, 4 COLOR(1742 desc) +1, 5 SHARPNESS(1745) 0
-        for i, kv in [(2, 7), (3, 3), (4, 3), (5, 4)]:
-            uc.mem_write(sym['val_key'][0] + i * 2, struct.pack('<H', kv))
-        call(sym['fm_osd_draw'][0], sdesc, count=80_000_000)
-        save_png('emu-faders.png')
+    # input hook
+    try:
+        uc.mem_map(0x25E3760 & ~0xFFF, 0x2000)
+    except UcError:
+        pass
 
-    # destructive confirm overlay (SETUP > SET-UP > FORMAT, SETUP is tab 8)
-    if 'fm_xc_confirm' in sym:
-        for nm, v in (('fm_xc_tab', 8), ('fm_xc_page', 0), ('fm_xc_focus', 1), ('fm_xc_row', 0),
-                      ('fm_xc_editor', 0), ('fm_xc_edit', 0), ('fm_xc_confirm', 1), ('fm_xc_yes', 0),
-                      ('cache_tab', 0xffffffff)):
-            if nm in sym:
-                uc.mem_write(sym[nm][0], struct.pack('<I', v & 0xffffffff))
-        call(sym['fm_osd_draw'][0], sdesc, count=80_000_000)
-        save_png('emu-confirm.png')
-        uc.mem_write(sym['fm_xc_confirm'][0], struct.pack('<I', 0))   # reset so later checks aren't affected
-
-    # MY > SET page (C-slots), MY is tab 1. fm_xc_recipe stays 0 so no SD read happens in the emulator.
-    render_page(1, 0); save_png('emu-recipes.png')
-    # EXPOSE > BRACKETING with the AE BKT dual-slider selected (row 1); EXPOSE is tab 3
-    render_page(3, 0, (('fm_xc_row', 1),)); save_png('emu-aebkt.png')
-
-    # XCAPE mod-feature tab (now tab 0) + a mod-item picker (HALATION), proving the item store wiring draws choices
-    render_page(0, 0); save_png('emu-xcape.png')
-    for nm, v in (('fm_xc_edit', 1), ('fm_xc_row', 1)):
-        if nm in sym:
-            uc.mem_write(sym[nm][0], struct.pack('<I', v))
-    call(sym['fm_osd_draw'][0], sdesc, count=80_000_000)
-    save_png('emu-xcape-picker.png')
-    if 'fm_xc_edit' in sym:
-        uc.mem_write(sym['fm_xc_edit'][0], struct.pack('<I', 0))
-    # every XCAPE page: the x70 ports (TONE, COMPOSE) and the restored rows (DATE STAMP, SURROUND VIEW, IMAGE)
-    for pg, nm in ((1, 'emu-xcape-tone.png'), (2, 'emu-xcape-compose.png'), (3, 'emu-xcape-image.png')):
-        render_page(0, pg); save_png(nm)
-    render_page(0, 1, (('fm_xc_edit', 1), ('fm_xc_row', 2))); save_png('emu-xcape-split.png')   # SPLIT TONING picker
-    for nm in ('fm_xc_sel',):   # picker cursor on the last choice (PARTY FLASH STRONG)
-        if nm in sym:
-            render_page(0, 1, (('fm_xc_edit', 1), ('fm_xc_row', 2), (nm, 8))); save_png('emu-xcape-split-last.png'); break
-    if 'fm_xc_edit' in sym:
-        uc.mem_write(sym['fm_xc_edit'][0], struct.pack('<I', 0))
-
-    # input hook: a mock DOWN event advances the row and is consumed
-    if 'fm_input_hook' in sym:
-        try:
-            uc.mem_map(0x25E3760 & ~0xFFF, 0x2000)
-        except UcError:
-            pass
-        # Dedicated opener REAR-DIAL PUSH (0x44) from live view (Xcape off): flags Xcape on and CONSUMES it.
-        # On the camera it also fires the real MENU operation (23) via the stock UI action dispatch to open the
-        # menu screen (Xcape's only draw surface); that path is live-only (fm_xc_live=0 here) so the emulator
-        # just checks the flag + consume.
-        for nm, v in (('fm_xcape_on', 0), ('fm_osd_frames', 0)):
-            if nm in sym:
-                uc.mem_write(sym[nm][0], struct.pack('<I', v))
-        uc.mem_write(0x25E3760, struct.pack('<I', 0x44)); uc.mem_write(0x25E3768, struct.pack('<H', 0))
+    def key(code):
+        uc.mem_write(0x25E3760, struct.pack('<I', code)); uc.mem_write(0x25E3768, struct.pack('<H', 0))
         call(sym['fm_input_hook'][0])
-        on = struct.unpack('<I', uc.mem_read(sym['fm_xcape_on'][0], 4))[0]
-        ev0 = struct.unpack('<I', uc.mem_read(0x25E3760, 4))[0]
-        assert on == 1 and ev0 == 0, ('0x44 must open Xcape and consume the event', on, ev0)
-        # dial push again (Xcape on): closes Xcape and consumes (camera also fires BACK op 30 to close menu).
-        if 'fm_osd_frames' in sym:
-            uc.mem_write(sym['fm_osd_frames'][0], struct.pack('<I', 1))   # compositor awake by now
-        uc.mem_write(0x25E3760, struct.pack('<I', 0x44)); uc.mem_write(0x25E3768, struct.pack('<H', 0))
-        call(sym['fm_input_hook'][0])
-        on = struct.unpack('<I', uc.mem_read(sym['fm_xcape_on'][0], 4))[0]
-        ev0 = struct.unpack('<I', uc.mem_read(0x25E3760, 4))[0]
-        assert on == 0 and ev0 == 0, ('0x44 must close Xcape and consume the event', on, ev0)
-        uc.mem_write(sym['fm_xcape_on'][0], struct.pack('<I', 0))     # closed
-        uc.mem_write(0x25E3760, struct.pack('<I', 1)); uc.mem_write(0x25E3768, struct.pack('<H', 0))   # MENU
-        call(sym['fm_input_hook'][0])
-        on = struct.unpack('<I', uc.mem_read(sym['fm_xcape_on'][0], 4))[0]
-        ev0 = struct.unpack('<I', uc.mem_read(0x25E3760, 4))[0]
-        assert on == 0 and ev0 == 1, ('MENU must pass through to the stock menu, not open Xcape', on, ev0)
-        print('xcape open ok: dial(0x44) opens+consumes (live: fires MENU op23) + closes; MENU passes through to stock')
-        # right pane (FOCUS_ROWS=1): DOWN advances the row and is consumed
-        for nm, v in (('fm_xcape_on', 1), ('fm_xc_focus', 1), ('fm_xc_tab', 1), ('fm_xc_page', 0), ('fm_xc_row', 0), ('fm_xc_edit', 0), ('fm_osd_frames', 1)):
-            if nm in sym:
-                uc.mem_write(sym[nm][0], struct.pack('<I', v))
-        uc.mem_write(CURSOR + 0x1AB8, struct.pack('<I', 1))     # menu open
-        uc.mem_write(0x25E3760, struct.pack('<I', 3))           # DOWN
-        uc.mem_write(0x25E3768, struct.pack('<H', 0))           # press
-        call(sym['fm_input_hook'][0])
-        row = struct.unpack('<I', uc.mem_read(sym['fm_xc_row'][0], 4))[0]
-        ev0 = struct.unpack('<I', uc.mem_read(0x25E3760, 4))[0]
-        assert row == 1, ('DOWN did not advance the row', row)
-        assert ev0 == 0, ('event not consumed', ev0)
-        # left pane (FOCUS_TABS=0): DOWN switches category; LEFT from first page returns focus to the column
-        uc.mem_write(sym['fm_xc_focus'][0], struct.pack('<I', 0))
-        uc.mem_write(sym['fm_xc_tab'][0], struct.pack('<I', 1))
-        uc.mem_write(0x25E3760, struct.pack('<I', 3)); uc.mem_write(0x25E3768, struct.pack('<H', 0))   # DOWN
-        call(sym['fm_input_hook'][0])
-        tab = struct.unpack('<I', uc.mem_read(sym['fm_xc_tab'][0], 4))[0]
-        assert tab == 2, ('DOWN in category column did not switch category', tab)
-        # RIGHT enters settings, LEFT on first page returns to the column
-        for ev, want_focus in ((5, 1), (4, 0)):               # RIGHT -> ROWS, LEFT -> TABS
-            uc.mem_write(0x25E3760, struct.pack('<I', ev)); uc.mem_write(0x25E3768, struct.pack('<H', 0))
-            call(sym['fm_input_hook'][0])
-        foc = struct.unpack('<I', uc.mem_read(sym['fm_xc_focus'][0], 4))[0]
-        assert foc == 0, ('LEFT on first page did not return to the category column', foc)
-        print('xcape input ok: row DOWN, category DOWN, LEFT->categories, consumed')
+        return struct.unpack('<I', uc.mem_read(0x25E3760, 4))[0]
 
-    if 'fm_xcape_on' in sym:
-        uc.mem_write(sym['fm_xcape_on'][0], struct.pack('<I', 0))
-    print(f'xcape ok: menu (graphite {graphite} + bone {bone}) + picker all paint')
+    w32('fm_xcape_on', 0); w32('fm_osd_frames', 0) if 'fm_osd_frames' in sym else None
+    ev = key(0x44)
+    assert r32('fm_xcape_on') == 1 and ev == 0, ('front-dial push must open the menu and be consumed', ev)
+    if 'fm_osd_frames' in sym:
+        w32('fm_osd_frames', 1)
+    ev = key(0x44)
+    assert r32('fm_xcape_on') == 0 and ev == 0, ('front-dial push again must close it', ev)
+    ev = key(0x1)
+    assert r32('fm_xcape_on') == 0 and ev == 1, ('MENU must pass through to the stock menu', ev)
+    print('mods menu open ok: front-dial push opens + closes (consumed); MENU passes through to stock')
+
+    item_value = sym['fm_item_value'][0]
+    w32('fm_xcape_on', 1)
+    for nm, v in (('fm_xc_tab', 1), ('fm_xc_row', 1), ('fm_xc_focus', 1), ('fm_xc_edit', 0)):
+        w32(nm, v)
+    assert key(3) == 0 and r32('fm_xc_row') == 2, 'DOWN must move to the next row and be consumed'
+    before = call(item_value, 14)                                     # TONE row 2 = HIGHLIGHT ROLLOFF (item 14; row 0 LUT)
+    key(5)                                                            # RIGHT: next value
+    after = call(item_value, 14)
+    assert after == (before + 1) % 3, ('RIGHT must step the value', before, after)
+    key(1)                                                            # OK: open the list on the current value
+    assert r32('fm_xc_edit') == 1 and r32('fm_xc_sel') == after, 'OK must open the list on the current value'
+    key(3); key(1)                                                    # DOWN, OK: keep the next choice
+    assert r32('fm_xc_edit') == 0 and call(item_value, 14) == (after + 1) % 3, 'OK in the list must keep the choice'
+    set_apply = sym['fm_setup_category_apply'][0]
+    call(set_apply, 0xe02 + 14, 0)                                    # back to OFF
+    w32('fm_xc_row', 0); key(2)                                       # UP from the first row: tab bar
+    assert r32('fm_xc_focus') == 0, 'UP from the first row must focus the tab bar'
+    key(5)
+    assert r32('fm_xc_tab') == 2, 'RIGHT on the tab bar must switch tabs'
+    key(0x46)
+    assert r32('fm_xc_tab') == 3, 'front dial must switch tabs'
+    ev = key(0x9)
+    assert r32('fm_xcape_on') == 0 and ev == 0x9, 'BACK must close the menu and pass through to close the stock menu'
+    print('mods menu input ok: rows, value step, list keep, tab bar, front dial tabs, BACK closes')
+
+    # CUSTOM aspect ratio: list -> Custom opens the digit editor; digits edit; OK stores; BACK cancels.
+    scratch = 0x61F00000
+    try:
+        uc.mem_map(scratch, 0x1000)
+    except UcError:
+        pass
+    def parse(s):
+        uc.mem_write(scratch, s.encode() + b'\0'); uc.mem_write(scratch + 0x100, b'\0' * 4)
+        ok = call(sym['fm_ratio_parse'][0], scratch, len(s), scratch + 0x100) & 0xFFFFFFFF
+        return struct.unpack('<HH', uc.mem_read(scratch + 0x100, 4)) if ok else None
+    def fmt(w, h):
+        n = call(sym['fm_ratio_format'][0], scratch + 0x200, w, h) & 0xFFFFFFFF
+        return bytes(uc.mem_read(scratch + 0x200, n)).decode()
+    for s, want in (('2.39:1', (239, 100)), ('65:24', (6500, 2400)), (' 1.85 : 1\r\n', (185, 100)), ('4x5', (400, 500)),
+                    ('16/9 note', (1600, 900)), ('2.399:1', (239, 100)), ('0:1', None), ('100:1', None), ('2.39', None),
+                    ('', None), ('abc', None)):
+        assert parse(s) == want, (s, parse(s), want)
+    for (w, h), want in (((239, 100), '2.39:1'), ((6500, 2400), '65:24'), ((220, 100), '2.2:1'), ((50, 100), '0.5:1'),
+                         ((9999, 1), '99.99:0.01')):
+        assert fmt(w, h) == want, (w, h, fmt(w, h))
+    custom = sym['fm_aspect_custom'][0]
+    rd = lambda: struct.unpack('<HH', uc.mem_read(custom, 4))
+    uc.mem_write(custom, struct.pack('<HH', 220, 100))
+    w32('fm_xcape_on', 1)
+    for nm, v in (('fm_xc_tab', 2), ('fm_xc_row', 1), ('fm_xc_focus', 1), ('fm_xc_edit', 0), ('fm_xc_ratio', 0)):
+        w32(nm, v)                                                    # COMPOSE row 1 = ASPECT RATIO
+    call(set_apply, 0xe02 + 8, 0)
+    key(1)                                                            # OK: list
+    assert r32('fm_xc_edit') == 1
+    for _ in range(7): key(3)                                         # DOWN x7: Custom
+    assert r32('fm_xc_sel') == 7
+    key(1)                                                            # OK: keep Custom -> editor
+    assert call(item_value, 8) == 7 and r32('fm_xc_edit') == 0 and r32('fm_xc_ratio') == 1 and r32('fm_xc_rpos') == 1
+    draw(); save_png('emu-mods-ratio.png')
+    # 02.20:01.00 -> type 02.39:01.00: RIGHT to the first decimal (pos 2), UP once -> 2.3; RIGHT, DOWN x1 -> 2.39
+    key(5); key(2); key(5); key(3)
+    assert r32('fm_xc_rpos') == 3
+    key(1)                                                            # OK: save
+    assert r32('fm_xc_ratio') == 0 and rd() == (239, 100) and call(item_value, 8) == 7, rd()
+    key(1)                                                            # OK on a Custom row: straight to the digits
+    assert r32('fm_xc_ratio') == 1 and r32('fm_xc_edit') == 0
+    key(4); key(3)                                                    # LEFT to pos 0, DOWN: 0 -> 9 (92.39)
+    key(0x9)                                                          # BACK: cancel, nothing stored
+    assert r32('fm_xc_ratio') == 0 and rd() == (239, 100) and r32('fm_xcape_on') == 1
+    key(1)                                                            # reopen on 02.39: zero the width
+    assert r32('fm_xc_rpos') == 1
+    key(3); key(3)                                                    # pos 1: 2 -> 0
+    key(5); key(3); key(3); key(3)                                    # pos 2: 3 -> 0
+    key(5); key(2)                                                    # pos 3: 9 -> 0 (up wraps)
+    key(1)                                                            # OK on 00.00: refused, editor stays open
+    assert r32('fm_xc_ratio') == 1 and rd() == (239, 100)
+    draw(); save_png('emu-mods-ratio-zero.png')
+    key(0x9)
+    print('mods custom ratio ok: list -> Custom opens the editor, digits edit, OK stores 2.39:1, BACK cancels;',
+          'parse/format round-trip (2.39:1, 65:24, 4x5, 16/9; 0, 100, junk refused)')
+    w32('fm_xcape_on', 0)
+    print(f'xcape ok: MODS menu (graphite {graphite} + bone {bone}), 5 tabs + list + tab focus paint')
 
 
 def focal_check(uc, call, sym):
@@ -871,7 +796,12 @@ def xpan_check(uc, call, sym, items):
     pitch = 15744
     assert aspect_rect(XPAN, 7728, 5152) == (0, 1148, 7728, 2856)           # camera-verified
     crops_seen = {}
-    for value, (rw, rh) in ASPECTS.items():
+    custom = sym['fm_aspect_custom'][0]
+    # CUSTOM: its default, then a taller-than-3:2 (4:5), the 3:2 frame itself (no crop), and an extreme 12:1.
+    for value, (rw, rh) in list(ASPECTS.items()) + [(7, (80, 100)), (7, (1200, 100))]:
+        if value == 7:
+            ASPECTS[7] = (rw, rh)
+            uc.mem_write(custom, struct.pack('<HH', rw, rh))
         call(APPLY, setting, value)
         for width, height in ((7728, 5152), (5472, 3648), (3888, 2592)):
             left, top, cw, ch = aspect_rect(value, width, height)
@@ -889,6 +819,9 @@ def xpan_check(uc, call, sym, items):
             after = counters()
             assert after[0] == before[0] + 1 and after[1] == before[1] + 1 and after[3] == 0, (before, after)
             crops_seen[(value, width)] = (cw, ch)
+    ASPECTS[7] = (220, 100)
+    uc.mem_write(custom, struct.pack('<HH', 220, 100))
+    print('xpan custom ok: CUSTOM ratio crops 2.2:1, 4:5 (sides) and 12:1 at L/M/S like the reference')
     call(APPLY, setting, XPAN)
     # Pass-through: native 16:9 (size gate), RAF/other image index, XPAN OFF; the lookup sees the plane.
     descriptor(descs, base, 7728, 4344, pitch)
@@ -1426,7 +1359,7 @@ def osd_check(uc, call, sym, items):
     # The credits wordmark draws top-left in REC whenever MENU is closed (credits.c). Isolate it (a fixed
     # top-left box) so the guide/aspect geometry below is unaffected, and confirm it hides with MENU open.
     credit = render(0)
-    assert not credit or (len(credit) > 50 and max(y for _, y in credit) < 100), 'credit outside its box'   # none: no wordmark build
+    assert len(credit) > 50 and max(y for _, y in credit) < 100, ('MODS badge missing or outside its box', len(credit))
     assert render(0, menu_open=True) == set() and render(1, menu_open=True) == set()
     def rg(guide, menu_open=False):             # guide/aspect pixels with the credit stripped
         return render(guide, menu_open) - credit

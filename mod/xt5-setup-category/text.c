@@ -17,7 +17,7 @@ static unsigned glyph_index(unsigned char c)
 
 /* ---- Camera font (camfont) ------------------------------------------------------------------------------
  * The X-T5's own UI font, as FujiMod's Focal draws it: menu.c captures one coverage glyph per character
- * (0x20..0x5f; lower case maps to upper, as the Michroma atlas does) from the stock rasterizer on the first
+ * (0x20..0x5f, then a..z when they fit; a lower case letter not captured draws as its capital) from the stock rasterizer on the first
  * Xcape open. While fm_cf_ready, fm_text / fm_text_width draw with it instead of the 1-bit Michroma face:
  * each Michroma size maps to the camera face scaled so its capitals are about 1.4x as tall as Michroma's
  * (the menu asked for bigger type), centred on where Michroma's capitals sat, so the layout is unchanged.
@@ -25,7 +25,7 @@ static unsigned glyph_index(unsigned char c)
  * Edges are blended (fm_osd_run.blend) in 16 levels. Atlas layout: fm_cf_w[i] advance (source px),
  * fm_cf_off[i] NIBBLE offset (even) in fm_cf_px of a fm_cf_w[i] x fm_cf_h block of 4-bit coverage (low nibble
  * first; the stock engine's 16 levels, so lossless): 64 K px in 32 KB. */
-enum { CF_N = 64, CF_PIX = 32768 };
+enum { CF_N = 96, CF_PIX = 32768 };             /* 0x20..0x7f: lower case too (MODS menu Title Case) */
 volatile uint32_t fm_cf_ready;                     /* set last, after the atlas is complete */
 uint32_t fm_cf_h, fm_cf_captop, fm_cf_caph;        /* source line height, 'H' top row and cap height */
 uint8_t fm_cf_w[CF_N];
@@ -34,9 +34,11 @@ uint8_t fm_cf_px[CF_PIX];
 
 static int cf_index(unsigned char c)
 {
-    if (c >= 'a' && c <= 'z')
-        c -= 'a' - 'A';
-    return c >= 0x20 && c < 0x20 + CF_N ? c - 0x20 : -1;
+    if (c < 0x20 || c >= 0x20 + CF_N)
+        return -1;
+    if (c >= 'a' && c <= 'z' && !fm_cf_w[c - 0x20])
+        c -= 'a' - 'A';                            /* lower case not captured: draw the capital */
+    return c - 0x20;
 }
 
 /* Per Michroma font: its 'H' top row and cap height, the scale (source -> screen, 16.16) and the screen row of
@@ -58,11 +60,8 @@ static const struct cf_map *cf_map(const struct fm_font *f)
                     bot = r, seen = 1;
                 }
             unsigned ch = seen ? bot - top + 1 : f->h / 2;
-            /* target cap: ~20% over the first camfont sizes (readability); the footer's key and label fonts
-             * (mono13, mich11: used only by the hint strip) larger still, with the bigger key boxes in xcape.c */
-            int foot = f == &fm_font_mono13 || f == &fm_font_mich11;
-            unsigned tc = foot ? (f == &fm_font_mono13 ? ch * 2 : ch * 5 / 2)
-                        : ch <= 7 ? ch * 2 : ch <= 9 ? ch * 12 / 5 : ch <= 15 ? ch * 9 / 5 : ch * 3 / 2;
+            /* target cap height per Michroma size (MODS menu: mich10 -> 14, mich17 -> 21, mich19 -> 27 px) */
+            unsigned tc = ch <= 7 ? ch * 2 : ch <= 9 ? ch * 12 / 5 : ch <= 15 ? ch * 9 / 5 : ch * 3 / 2;
             uint32_t scale = (uint32_t)(((uint64_t)tc << 16) / (fm_cf_caph ? fm_cf_caph : 21));
             /* screen row of the source's row 0: target caps centred on Michroma's caps */
             int captop_screen = (int)top - (int)(tc - ch) / 2;

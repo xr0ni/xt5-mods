@@ -448,6 +448,8 @@ extern uint32_t fm_halo_status, fm_halo_cells, fm_halo_lit, fm_halo_ticks;
 extern volatile uint32_t fm_grain_ticks[3], fm_grain_rows, fm_grain_runs;
 extern volatile uint32_t fm_tone_runs, fm_tone_ticks, fm_merge_runs, fm_merge_ticks;  /* tone.c: split-tone + merged grain+tone (raw cntvct ticks) */
 extern volatile uint32_t fm_xpan_dsq, fm_xpan_dsq_ticks;                               /* xpan.c: desqueeze runs + last run ticks */
+extern volatile uint32_t fm_lut_status, fm_lut_ready, fm_lut_runs, fm_lut_ticks;
+unsigned fm_lut_report(char *buf, unsigned cap);
 
 /* flags: from the SD card loader (diag_menu); 0 with MENU closed. */
 /* The cursor's screen: cat < 0 on the MOD MENU page, else the sub-category index; leaf is the item
@@ -864,6 +866,13 @@ static void settings_load(void)
     settings_read = 1;
     for (unsigned i = 0; i < SETUP_CATEGORY_ITEMS; ++i)
         values[i] = fm_items[i].initial;
+    {   /* ASPECT RATIO CUSTOM: FUJIMOD\RATIO.TXT ("2.39:1"); a missing or bad file keeps the default. */
+        char t[32];
+        uint16_t r[2];
+        unsigned n = read_file("RATIO.TXT", t, sizeof t);
+        if (n && fm_ratio_parse(t, n, r))
+            fm_aspect_custom[0] = r[0], fm_aspect_custom[1] = r[1];
+    }
     for (char d = 'A'; d <= 'B'; ++d) {
         char path[32];
         int fd;
@@ -887,6 +896,15 @@ static void settings_load(void)
                 values[i] = s.values[i];
         return;
     }
+}
+
+/* ASPECT RATIO CUSTOM: write the ratio as text, so it can also be set from a computer. */
+void fm_ratio_save(void)
+{
+    char t[16];
+    unsigned n = fm_ratio_format(t, fm_aspect_custom[0], fm_aspect_custom[1]);
+    t[n++] = '\r', t[n++] = '\n';
+    write_file("RATIO.TXT", t, n);
 }
 
 static void settings_save(void)
@@ -1265,6 +1283,8 @@ static void diag_menu(bool open, unsigned flags, int id, const void *caller)
         put(" dsq runs"), put_number(fm_xpan_dsq, 10);
         put(" us"), put_number((uint64_t)fm_xpan_dsq_ticks * 1000000u / hz, 10);
     }
+    put(" lut st"), put_number(fm_lut_status, 10), put(" slot"), put_number(fm_lut_ready, 10);
+    put(" runs"), put_number(fm_lut_runs, 10), put(" ticks"), put_number(fm_lut_ticks, 10);
     diag_tail(caller);
     diag_still();
     diag_timing();
@@ -1332,6 +1352,12 @@ void fm_setup_category_apply(unsigned setting, unsigned row)
         values[i] = row;
         settings_save();
     }
+    if (i == FM_ITEM_LUT)
+        fm_lut_select(row);                   /* read the table now, not at the first shot */
+    static char lut_text[640];
+    unsigned n = fm_lut_report(lut_text, sizeof lut_text);   /* LUT timing of the shots since the last change */
+    if (n)
+        write_file("LUTTIME.TXT", lut_text, n);
 }
 
 uint32_t fm_setup_category_value(unsigned setting)
@@ -1428,13 +1454,13 @@ typedef int (*cf_measure_fn)(const uint16_t *, uint32_t *, int);
 typedef int (*cf_raster_fn)(const uint16_t *, void *, void *);
 static uint32_t cf_tmp[2048];                      /* one glyph's raster (u32 per px, coverage in the low byte) */
 /* Camera font capture (text.c draws with it): on the first Xcape open with the stock font configured, raster
- * each character 0x20..0x5f alone with the stock engine (fontprobe-run2: one u32 per px, row stride = width,
+ * each character 0x20..0x5f (then a..z while they fit) alone with the stock engine (fontprobe-run2: one u32 per px, row stride = width,
  * coverage 0..255 in the low byte) into the atlas, then set fm_cf_ready. RAM only; nothing is drawn by the stock engine on screen. */
 void fm_camfont_capture(void)
 {
     extern volatile uint32_t fm_xc_live, fm_cf_ready;
-    extern uint32_t fm_cf_h, fm_cf_captop, fm_cf_caph, fm_cf_off[64];
-    extern uint8_t fm_cf_w[64], fm_cf_px[32768];
+    extern uint32_t fm_cf_h, fm_cf_captop, fm_cf_caph, fm_cf_off[96];
+    extern uint8_t fm_cf_w[96], fm_cf_px[32768];
     if (!fm_xc_live || fm_camfont_state)
         return;
     if (!code_matches(0x5255db4u, 66, FONT_MEASURE_FNV) || !code_matches(0x5255ebcu, 113, FONT_RASTER_FNV)) {
@@ -1446,22 +1472,31 @@ void fm_camfont_capture(void)
     const cf_measure_fn measure = (cf_measure_fn)(uintptr_t)0x5255db4u;
     const cf_raster_fn raster = (cf_raster_fn)(uintptr_t)0x5255ebcu;
     uint32_t used = 0, h = 0, sum = 0;
-    for (unsigned i = 0; i < 64; ++i) {
+    for (unsigned i = 0; i < 96; ++i) {
+        int lower = i >= 0x40;                     /* 0x60..0x7f: optional (a..z for Title Case) */
+        if (lower && (i < 0x41 || i > 0x5a)) {
+            fm_cf_w[i] = 0;
+            continue;
+        }
         uint16_t t[2] = {(uint16_t)(0x20 + i), 0};
         uint32_t dims[3] = {0, 0, 0};
         fm_cf_w[i] = 0, fm_cf_off[i] = used;
         if (!measure(t, dims, 1) || !dims[0] || !dims[1]) {
-            if (i == 0)
-                continue;                          /* space: its advance is set below */
+            if (i == 0 || lower)
+                continue;                          /* space: its advance is set below; a..z: drawn as capitals */
             fm_camfont_state = 4;
             return;
         }
         if (dims[0] > 255 || dims[0] * dims[1] > 2048 || (h && dims[1] != h)) {
+            if (lower)
+                continue;
             fm_camfont_state = 4;
             return;
         }
         h = dims[1];
         if (used + dims[0] * dims[1] > 65536) {     /* nibbles */
+            if (lower)
+                break;                             /* atlas full: the rest of a..z draw as capitals */
             fm_camfont_state = 5;
             return;
         }

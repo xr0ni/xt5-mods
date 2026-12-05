@@ -29,6 +29,10 @@ and the SD-card mod loader.
 
 ## In progress
 
+**LUT** (STILL+FILE). A 3D colour LUT from the card (`FUJIMOD/LUTS/LUT1..7.BIN`, made from any `.cube`
+by `tools/lut/cube_to_xlut.py`) grades every JPEG, before the other effects. Camera-confirmed on L JPEGs
+(about 2.7 s added per L JPEG). See [LUTS.md](LUTS.md).
+
 **Desqueeze** (OSD/ISP). Anamorphic live-view correction: compress the image height by the lens's
 squeeze ratio so the preview looks right. Hooks the live-view display commit (`sub_2EAC2EC`, which
 re-programs the HW scaler per frame for both the rear LCD and EVF). A read-only descriptor probe is

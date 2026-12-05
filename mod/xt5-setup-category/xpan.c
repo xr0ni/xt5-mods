@@ -44,8 +44,68 @@ enum { REFUSE_NONE, REFUSE_OFF, REFUSE_SIZE, REFUSE_LAYOUT, REFUSE_STREAM };
 
 /* Ratios by ASPECT RATIO value (items.c order, widest first); value 0 is OFF. */
 static const uint16_t ratios[FM_ASPECT_VALUES][2] = {
-    {0, 0}, {17, 6}, {65, 24}, {239, 100}, {47, 20}, {37, 20}, {7, 6},
+    {0, 0}, {17, 6}, {65, 24}, {239, 100}, {47, 20}, {37, 20}, {7, 6}, {0, 0},   /* CUSTOM: fm_aspect_custom */
 };
+
+/* CUSTOM (value 7): width : height in hundredths, set in the MODS menu and kept in RATIO.TXT (menu.c). */
+volatile uint16_t fm_aspect_custom[2] = {220, 100};
+
+int fm_ratio_parse(const char *s, unsigned n, uint16_t out[2])
+{
+    unsigned v[2] = {0, 0}, side = 0, frac = 0, digits = 0, i = 0;
+    int dot = 0;
+    for (; i < n && (s[i] == ' ' || s[i] == '\t'); ++i)
+        ;
+    for (; i < n; ++i) {
+        char c = s[i];
+        if (c >= '0' && c <= '9') {
+            if (dot) {
+                if (frac >= 2) continue;                 /* a third decimal is ignored */
+                ++frac;
+            } else if (++digits > 2) {
+                return 0;                                /* 100 or more: out of range */
+            }
+            v[side] = v[side] * 10 + (unsigned)(c - '0');
+        } else if (c == '.' && !dot) {
+            dot = 1;
+        } else if (c == ' ' || c == '\t') {
+            continue;
+        } else if ((c == ':' || c == 'x' || c == 'X' || c == '/') && side == 0) {
+            for (; frac < 2; ++frac) v[0] *= 10;
+            side = 1, dot = 0, frac = 0, digits = 0;
+        } else {
+            break;                                       /* end of the ratio (newline, a note) */
+        }
+    }
+    if (side != 1)
+        return 0;
+    for (; frac < 2; ++frac) v[1] *= 10;
+    if (!v[0] || !v[1] || v[0] > 9999 || v[1] > 9999)
+        return 0;
+    out[0] = (uint16_t)v[0], out[1] = (uint16_t)v[1];
+    return 1;
+}
+
+static unsigned put_hundredths(char *o, unsigned v)
+{
+    unsigned k = 0;
+    if (v >= 1000) o[k++] = (char)('0' + v / 1000);
+    o[k++] = (char)('0' + v / 100 % 10);
+    if (v % 100) {
+        o[k++] = '.', o[k++] = (char)('0' + v / 10 % 10);
+        if (v % 10) o[k++] = (char)('0' + v % 10);
+    }
+    return k;
+}
+
+unsigned fm_ratio_format(char *out, unsigned w, unsigned h)
+{
+    unsigned k = put_hundredths(out, w);
+    out[k++] = ':';
+    k += put_hundredths(out + k, h);
+    out[k] = 0;
+    return k;
+}
 
 /* Stock 3:2 still planes (JPEG profile list 0x56a0668 rows 4..6: L, M, S). */
 static const uint16_t stock_sizes[3][2] = {{7728, 5152}, {5472, 3648}, {3888, 2592}};
@@ -69,6 +129,10 @@ struct fm_aspect_rect fm_aspect_rect(unsigned value, unsigned width, unsigned he
     if (value == 0 || value >= FM_ASPECT_VALUES || !width || !height)
         return r;
     unsigned long long rw = ratios[value][0], rh = ratios[value][1];
+    if (value == FM_ASPECT_CUSTOM)
+        rw = fm_aspect_custom[0], rh = fm_aspect_custom[1];
+    if (!rw || !rh)
+        return r;
     bool plane = height >= 1000;             /* else a thumbnail / preview canvas (see letterbox) */
     if (rw * height > rh * width) {          /* wider than the frame: a band of rows */
         unsigned keep = plane ? nearest(width * rh, rw, 8) : nearest(width * rh, rw, 2);

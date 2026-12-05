@@ -279,7 +279,7 @@ void fm_osd_draw(const struct fm_osd *osd)
         fm_xcape_draw(osd);
         return;
     }
-    /* fm_credits_draw(osd);  placeholder build: no live-view wordmark */                /* wordmark + framing guides before Xcape is first opened */
+    fm_credits_draw(osd);                /* "MODS" badge: live view only (REC mode, MENU closed, MODS menu closed) */
     unsigned type = fm_item_value(FM_ITEM_FRAMING);
     unsigned aspect = fm_item_value(FM_ITEM_ASPECT), view = fm_item_value(FM_ITEM_SURROUND);
     if (type >= GUIDES)

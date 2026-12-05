@@ -6,8 +6,15 @@
 
 /* ASPECT RATIO (xpan.c) and SURROUND VIEW (framing.c): the COMPOSE rows' item indexes (items.c; after
  * FRAMING GUIDELINE, before the RECIPE picker). ASPECT RATIO values: 0 OFF, 1 17:6, 2 65:24 XPAN, 3 2.39:1, 4 2.35:1,
- * 5 1.85:1, 6 7:6. SURROUND VIEW values: 0 LINE, 1 50%, 2 BLACK. */
-enum { FM_ITEM_ASPECT = 8, FM_ITEM_SURROUND = 9, FM_ITEM_DESQUEEZE = 10, FM_ASPECT_VALUES = 7 };
+ * 5 1.85:1, 6 7:6, 7 CUSTOM (fm_aspect_custom). SURROUND VIEW values: 0 LINE, 1 50%, 2 BLACK. */
+enum { FM_ITEM_ASPECT = 8, FM_ITEM_SURROUND = 9, FM_ITEM_DESQUEEZE = 10, FM_ASPECT_CUSTOM = 7, FM_ASPECT_VALUES = 8 };
+/* CUSTOM ratio, width : height in hundredths (2.39:1 = {239, 100}), each 1..9999. Kept in FUJIMOD\RATIO.TXT
+ * as text ("2.39:1"), loaded with the settings (menu.c). */
+extern volatile uint16_t fm_aspect_custom[2];
+/* "W:H" (each up to 2 decimals, 0.01..99.99) -> hundredths; 1 if valid. Spaces, CR/LF and a trailing note ignored. */
+int fm_ratio_parse(const char *s, unsigned n, uint16_t out[2]);
+/* Hundredths -> "2.39:1" (trailing zeros dropped); returns the length (at most 11), NUL-terminated. */
+unsigned fm_ratio_format(char *out, unsigned w, unsigned h);
 enum { FM_SURROUND_LINE, FM_SURROUND_HALF, FM_SURROUND_BLACK, FM_SURROUND_VALUES };
 /* DESQUEEZE (desqueeze.c): correct an anamorphic shot by compressing the JPEG height. value 0 OFF,
  * else ratio*100 by row: 1 1.25x, 2 1.33x, 3 1.5x, 4 1.6x, 5 1.8x, 6 2.0x (desqueeze.c fm_desqueeze_ratio). */

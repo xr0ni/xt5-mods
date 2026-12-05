@@ -11,6 +11,8 @@ enum { FM_ITEM_LEAKS, FM_ITEM_HALO, FM_ITEM_BORDERS, FM_ITEM_STAMP, FM_ITEM_GRAI
 /* x70 ports appended after our existing items (ASPECT=8/SURROUND=9/DESQUEEZE=10 in xpan.h, RECIPE picker=11):
  * FRAME: MATTE; TONE: VIGNETTE, HIGHLIGHT ROLLOFF, SPLIT TONING; IMAGE: DIGITAL CROP (xpan.h). */
 enum { FM_ITEM_MATTE = 12, FM_ITEM_VIGNETTE = 13, FM_ITEM_ROLLOFF = 14, FM_ITEM_SPLIT = 15, FM_ITEM_DCROP = 16 };
+/* LUT: a 3D colour look-up table from FUJIMOD\LUTS (lut.c), item 17 (TONE page in Xcape). */
+enum { FM_ITEM_LUT = 17 };
 
 /* TONE: VIGNETTE, HIGHLIGHT ROLLOFF, SPLIT TONING on the picture rectangle (tone.c). */
 void fm_tone_apply(const void *descriptor);
@@ -36,6 +38,11 @@ void fm_stamp_apply(const void *descriptor);
 
 /* GRAIN: our own film grain (luma noise) over the whole frame, after HALATION/LEAKS (grain.c). */
 void fm_grain_apply(const void *descriptor);
+
+/* LUT: grade the main plane through FUJIMOD\LUTS\LUT<n>.BIN, first of the hook-B effects (lut.c). */
+void fm_lut_apply(const void *descriptor);
+/* Load LUT<slot>.BIN now (menu.c, when the row is set); slot 0 drops the table. */
+void fm_lut_select(unsigned slot);
 
 /* JPEG MAX: FINE at the best quality scale, before the shot's encode (jpeg.c). */
 void fm_jpeg_apply(void);
