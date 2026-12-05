@@ -1,0 +1,29 @@
+{
+  "protected": true,
+  "v": 1,
+  "name": "High End",
+  "author": "Christophe Schmitt",
+  "source_url": "https://filmsimrecipes.com/project/high-end/",
+  "source_attribution": "Filmsim Recipes; X70 mapping",
+  "film_simulation": "Eterna",
+  "dynamic_range": "dr400",
+  "white_balance": "auto",
+  "white_balance_red": 4,
+  "white_balance_blue": -7,
+  "highlight": 1,
+  "shadow": 2,
+  "color": 0,
+  "sharpness": -2,
+  "high_iso_nr": 0,
+  "iso": -1,
+  "auto_iso1": {
+    "base": 640,
+    "maximum": 1600,
+    "min_shutter_denominator": 60
+  },
+  "grain_roughness": "strong",
+  "grain_size": "large",
+  "color_chrome_effect": "strong",
+  "color_chrome_fx_blue": "strong",
+  "description": "Approximation: Shadow +3 -> +2; Sharpness -4 -> -2; X70 ETERNA is a fitted approximation. Unlabeled 'Adjustments -2'; verify."
+}

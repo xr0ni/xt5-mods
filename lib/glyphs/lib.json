@@ -1,0 +1,7 @@
+{
+  "description": "Portable one-byte alpha glyph atlas, measurement and missing-glyph queues",
+  "architectures": ["aarch64"],
+  "sources": ["glyphs.c", "wants.c"],
+  "libs": [],
+  "flags": "-O2"
+}

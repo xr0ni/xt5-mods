@@ -1,0 +1,29 @@
+{
+  "protected": true,
+  "v": 1,
+  "name": "California Hues",
+  "author": "Mohammad (@moesdeph)",
+  "source_url": "https://filmsimrecipes.com/project/california-hues/",
+  "source_attribution": "Filmsim Recipes; X70 mapping",
+  "film_simulation": "Classic Negative",
+  "dynamic_range": "dr400",
+  "white_balance": "auto",
+  "white_balance_red": 2,
+  "white_balance_blue": -4,
+  "highlight": 2,
+  "shadow": 2,
+  "color": -1,
+  "sharpness": -2,
+  "high_iso_nr": 0,
+  "iso": -1,
+  "auto_iso1": {
+    "base": 640,
+    "maximum": 6400,
+    "min_shutter_denominator": 60
+  },
+  "grain_roughness": "strong",
+  "grain_size": "large",
+  "color_chrome_effect": "strong",
+  "color_chrome_fx_blue": "weak",
+  "description": "Approximation: Shadow +4 -> +2 (2 steps off); Highlight +1.5 -> +2; Sharpness -4 -> -2. Clarity not shown on page."
+}

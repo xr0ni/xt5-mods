@@ -1,0 +1,27 @@
+{
+  "protected": true,
+  "v": 1,
+  "name": "Kodak Portra 400 (X100F)",
+  "author": "Ritchie Roesch (Fuji X Weekly)",
+  "source_url": "https://fujixweekly.com/2018/05/30/my-fujifilm-x100f-kodak-portra-400-film-simulation-recipe/",
+  "source_attribution": "Fuji X Weekly; X70 mapping",
+  "film_simulation": "Classic Chrome",
+  "dynamic_range": "dr400",
+  "white_balance": "daylight",
+  "white_balance_red": 2,
+  "white_balance_blue": -5,
+  "highlight": -1,
+  "shadow": 2,
+  "color": -2,
+  "sharpness": 1,
+  "high_iso_nr": -2,
+  "iso": -1,
+  "auto_iso1": {
+    "base": 200,
+    "maximum": 6400,
+    "min_shutter_denominator": 60
+  },
+  "grain_roughness": "strong",
+  "grain_size": "small",
+  "description": "Approximation: Original WB is a measured Custom WB; Daylight used (approx, color cast will differ). NR -3 -> -2. Grain size not specified."
+}

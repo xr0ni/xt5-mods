@@ -1,0 +1,26 @@
+{
+  "protected": true,
+  "v": 1,
+  "name": "Kodacolor 200",
+  "author": "Ritchie Roesch (Fuji X Weekly)",
+  "source_url": "https://fujixweekly.com/2021/11/02/fujifilm-x-t1-x-trans-ii-film-simulation-recipe-kodacolor-200/",
+  "source_attribution": "Fuji X Weekly; X70 mapping",
+  "film_simulation": "Classic Chrome",
+  "dynamic_range": "dr200",
+  "white_balance": "kelvin",
+  "wb_kelvin": 3200,
+  "white_balance_red": 8,
+  "white_balance_blue": -8,
+  "highlight": 2,
+  "shadow": 2,
+  "color": -2,
+  "sharpness": -1,
+  "high_iso_nr": -2,
+  "iso": -1,
+  "auto_iso1": {
+    "base": 200,
+    "maximum": 3200,
+    "min_shutter_denominator": 60
+  },
+  "description": "Typical exposure compensation 0 to +2/3"
+}

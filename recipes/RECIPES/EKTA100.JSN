@@ -1,0 +1,24 @@
+{
+  "protected": true,
+  "v": 1,
+  "name": "Ektachrome 100SW",
+  "author": "Ritchie Roesch (Fuji X Weekly)",
+  "source_url": "https://fujixweekly.com/2020/02/17/fujifilm-x-t1-x-trans-ii-ektachrome-100sw-film-simulation-recipe/",
+  "source_attribution": "Fuji X Weekly; X70 mapping",
+  "film_simulation": "Velvia",
+  "dynamic_range": "dr200",
+  "white_balance": "auto",
+  "white_balance_red": 1,
+  "white_balance_blue": -2,
+  "highlight": 2,
+  "shadow": 1,
+  "color": -1,
+  "sharpness": 0,
+  "high_iso_nr": -2,
+  "iso": -1,
+  "auto_iso1": {
+    "base": 200,
+    "maximum": 3200,
+    "min_shutter_denominator": 60
+  }
+}

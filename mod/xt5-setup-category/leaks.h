@@ -1,0 +1,43 @@
+#ifndef FM_XT5_LEAKS_H
+#define FM_XT5_LEAKS_H
+
+#include <stdbool.h>
+
+/* MOD MENU items, grouped by sub-category (items.c / fm_categories):
+ *   FILM LOOK: LIGHT LEAKS, HALATION, FILM BORDERS, DATE STAMP
+ *   IMAGE:     HIGH ISO NR BELOW -4, JPEG MAX
+ *   COMPOSE:   FRAMING GUIDELINE */
+enum { FM_ITEM_LEAKS, FM_ITEM_HALO, FM_ITEM_BORDERS, FM_ITEM_STAMP, FM_ITEM_GRAIN, FM_ITEM_NR, FM_ITEM_JPEG, FM_ITEM_FRAMING };
+/* x70 ports appended after our existing items (ASPECT=8/SURROUND=9/DESQUEEZE=10 in xpan.h, RECIPE picker=11):
+ * FRAME: MATTE; TONE: VIGNETTE, HIGHLIGHT ROLLOFF, SPLIT TONING; IMAGE: DIGITAL CROP (xpan.h). */
+enum { FM_ITEM_MATTE = 12, FM_ITEM_VIGNETTE = 13, FM_ITEM_ROLLOFF = 14, FM_ITEM_SPLIT = 15, FM_ITEM_DCROP = 16 };
+
+/* TONE: VIGNETTE, HIGHLIGHT ROLLOFF, SPLIT TONING on the picture rectangle (tone.c). */
+void fm_tone_apply(const void *descriptor);
+/* Single-pass GRAIN+TONE (tone.c): read each frame row once, grain it, tone the picture rect, write once.
+ * 1 if it ran (both active, clean geometry); 0 if the caller should fall back to the separate passes. */
+int fm_grain_tone_merged(const void *frame_desc, const void *picture_desc);
+/* MATTE: the picture scaled inside an even border, on the main plane (matte.c). */
+void fm_matte_apply(const void *plane);
+
+/* LIGHT LEAKS on one still's developed main plane (leaks.c); `descriptor` as at the preview-resize
+ * hook: +8 address, +0x20 pitch, +0x24 width bytes, +0x28 height. */
+void fm_leaks_apply(const void *descriptor);
+
+/* HALATION: a glow from clipped highlights, after LIGHT LEAKS and before FILM BORDERS (halo.c). */
+void fm_halation_apply(const void *descriptor);
+
+/* FILM BORDERS, after HALATION and before DATE STAMP (borders.c); the latest border's thickness. */
+void fm_borders_apply(const void *descriptor);
+void fm_borders_insets(unsigned *left, unsigned *right, unsigned *bottom);
+
+/* DATE STAMP on the same plane, drawn last (datestamp.c). */
+void fm_stamp_apply(const void *descriptor);
+
+/* GRAIN: our own film grain (luma noise) over the whole frame, after HALATION/LEAKS (grain.c). */
+void fm_grain_apply(const void *descriptor);
+
+/* JPEG MAX: FINE at the best quality scale, before the shot's encode (jpeg.c). */
+void fm_jpeg_apply(void);
+
+#endif

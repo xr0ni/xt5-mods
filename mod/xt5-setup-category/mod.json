@@ -1,0 +1,65 @@
+{
+  "name": "xt5-setup-category",
+  "description": "Development-only X-T5 4.31 SD-card MOD MENU runtime: menu framework, SD card values, OSD drawing (FRAMING GUIDELINE) and still effects (LIGHT LEAKS)",
+  "targets": [
+    "xt5-431"
+  ],
+  "architectures": [
+    "aarch64"
+  ],
+  "sources": [
+    "scratch.c",
+    "items.c",
+    "menu.c",
+    "menu_hooks.S",
+    "osd.c",
+    "framing.c",
+    "credits.c",
+    "credits_font.generated.c",
+    "still_probe.c",
+    "leaks.c",
+    "light_leaks.c",
+    "nr.c",
+    "stamp.c",
+    "datestamp.c",
+    "border.c",
+    "font.c",
+    "film_name.c",
+    "smooth.c",
+    "font_smooth.generated.c",
+    "borders.c",
+    "halo_core.c",
+    "halo_extract.c",
+    "halo_setting.c",
+    "jpeg.c",
+    "xpan.c",
+    "halo.c",
+    "recipe.c",
+    "recipe_cat.c",
+    "grain.c",
+    "mem.c",
+    "xcape.c",
+    "ui_font.generated.c",
+    "text.c",
+    "ui_catalog.generated.c",
+    "choices.c",
+    "ui_choices.generated.c",
+    "glyph.generated.c",
+    "glyph_draw.c",
+    "tone_fx.c",
+    "tone.c",
+    "matte.c",
+    "recipe_exif.c",
+    "sidecar.c"
+  ],
+  "allow_raw": true,
+  "flags": "-Os -mgeneral-regs-only -fno-strict-aliasing -fno-builtin",
+  "file_flags": {
+    "tone_fx.c": "-O2",
+    "tone.c": "-O2"
+  },
+  "libs": [
+    "color",
+    "menu/edit-shadow"
+  ]
+}

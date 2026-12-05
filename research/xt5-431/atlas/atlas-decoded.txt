@@ -1,0 +1,964 @@
+TAB idx123 ord117 chld1834fe0 rc26
+ S IMAGESIZE                    set1663 LIST[20] key104
+ S IMAGEQUAL                    set1669 LIST[5] key106
+ S RAWCOMP                      set2170 LIST[3] key297
+ P (idx159)                     idx159 t350
+ S FS                           set1699 LIST[14] key38
+ P (idx160)                     idx160 t350
+  S MONOCOLOR                    set1722 SUBMENU key0
+  S MONOCOLOR                    set1725 SUBMENU key1
+ P (idx161)                     idx161 t350
+  S GRAIN                    set266 LIST[3] key0
+  S GRAIN                    set267 TOGGLE key1
+ S SHADOWING                    set269 LIST[3] key300
+ S BLUEEFFECT                   set270 LIST[3] key301
+ S SMOOTHSKIN                   set271 LIST[3] key302
+ S WB                           set1485 LIST[14] key55
+ S DRNG                         set1728 LIST[4] key42
+ S DRNGPRIORITY                 set1739 LIST[4] key44
+ P (idx162)                     idx162 t350
+  S TONE                    set1750 LIST[13] key0
+  S TONE                    set1753 LIST[13] key1
+ S COLOR                        set1742 LIST[9] key4
+ S SHARP                        set1745 LIST[9] key47
+ S HIGHISONR                    set1501 LIST[9] key57
+ P (idx163)                     idx163 t350
+ S LONGNOISE                    set221 TOGGLE key139
+ S LMO                          set1523 TOGGLE key140
+ S COLSPACE                     set264 TOGGLE key138
+ S PIXELMAP                     set272 ACTION key303
+ S CSETSTL                      set222 LIST[8] key141
+ P (idx164)                     idx164 t350
+  P CEDIT_CUS1                   idx239 tc1c
+   P CEDIT_COPYCUSTOM             idx340 t0
+   P CEDIT_NAMEEDIT               idx341 t0
+    S CEDIT_NAMEEDIT                    set2659 BANK-EDITOR key1
+    S CEDIT_NAMEEDIT                    set2656 BANK-EDITOR key0
+    S CEDIT_NAMEEDIT                    set2662 BANK-EDITOR key2
+  P CEDIT_CUS2                   idx239 tc1c
+   P CEDIT_COPYCUSTOM             idx340 t0
+   P CEDIT_NAMEEDIT               idx341 t0
+    S CEDIT_NAMEEDIT                    set2659 BANK-EDITOR key1
+    S CEDIT_NAMEEDIT                    set2656 BANK-EDITOR key0
+    S CEDIT_NAMEEDIT                    set2662 BANK-EDITOR key2
+  P CEDIT_CUS3                   idx239 tc1c
+   P CEDIT_COPYCUSTOM             idx340 t0
+   P CEDIT_NAMEEDIT               idx341 t0
+    S CEDIT_NAMEEDIT                    set2659 BANK-EDITOR key1
+    S CEDIT_NAMEEDIT                    set2656 BANK-EDITOR key0
+    S CEDIT_NAMEEDIT                    set2662 BANK-EDITOR key2
+  P CEDIT_CUS4                   idx239 tc1c
+   P CEDIT_COPYCUSTOM             idx340 t0
+   P CEDIT_NAMEEDIT               idx341 t0
+    S CEDIT_NAMEEDIT                    set2659 BANK-EDITOR key1
+    S CEDIT_NAMEEDIT                    set2656 BANK-EDITOR key0
+    S CEDIT_NAMEEDIT                    set2662 BANK-EDITOR key2
+  P CEDIT_CUS5                   idx239 tc1c
+   P CEDIT_COPYCUSTOM             idx340 t0
+   P CEDIT_NAMEEDIT               idx341 t0
+    S CEDIT_NAMEEDIT                    set2659 BANK-EDITOR key1
+    S CEDIT_NAMEEDIT                    set2656 BANK-EDITOR key0
+    S CEDIT_NAMEEDIT                    set2662 BANK-EDITOR key2
+  P CEDIT_CUS6                   idx239 tc1c
+   P CEDIT_COPYCUSTOM             idx340 t0
+   P CEDIT_NAMEEDIT               idx341 t0
+    S CEDIT_NAMEEDIT                    set2659 BANK-EDITOR key1
+    S CEDIT_NAMEEDIT                    set2656 BANK-EDITOR key0
+    S CEDIT_NAMEEDIT                    set2662 BANK-EDITOR key2
+  P CEDIT_CUS7                   idx239 tc1c
+   P CEDIT_COPYCUSTOM             idx340 t0
+   P CEDIT_NAMEEDIT               idx341 t0
+    S CEDIT_NAMEEDIT                    set2659 BANK-EDITOR key1
+    S CEDIT_NAMEEDIT                    set2656 BANK-EDITOR key0
+    S CEDIT_NAMEEDIT                    set2662 BANK-EDITOR key2
+ S AUTOUPSET2                   set239 TOGGLE key143
+ P (idx166)                     idx166 t34e
+  S MNTADPT_LENS1                set385 LIST[5] key0
+  S MNTADPT_LENS2                set385 LIST[5] key1
+  S MNTADPT_LENS3                set385 LIST[5] key2
+  S MNTADPT_LENS4                set385 LIST[5] key3
+  S MNTADPT_LENS5                set385 LIST[5] key4
+  S MNTADPT_LENS6                set385 LIST[5] key5
+TAB idx124 ord118 chld182a770 rc20
+ S FOCUSAREA                    set1865 ACTION key86
+ S AFMODE                       set1848 LIST[4] key71
+ P (idx167)                     idx167 t34f
+  S 1                            set1868 LIST[3] key0
+  S 2                            set1868 LIST[3] key1
+  S 3                            set1868 LIST[3] key2
+  S 4                            set1868 LIST[3] key3
+  S 5                            set1868 LIST[3] key4
+  S 6                            set1868 LIST[3] key5
+ S AFROTATE                     set1857 LIST[3] key88
+ S AFPOINT                      set1894 TOGGLE key75
+ S FOCUSPOINT_JUNKAN            set1895 TOGGLE key76
+ S FOCUSPART                    set1896 TOGGLE key304
+ S PRIAF                        set489 TOGGLE key20
+ S AFAIDLIGHTIIIICMD            set205 TOGGLE key124
+ P (idx168)                     idx168 t34f
+  S FACEDETECTION_ON             set1533 LIST[4] key0
+ P (idx169)                     idx169 tf2b
+  S SUBJECTDETECTION_ON          set1539 LIST[6] key0
+ S AFMF                         set2083 TOGGLE key306
+ P (idx170)                     idx170 t34f
+  S MFASS_MFSPRT                 set2025 TOGGLE key1
+  S MFASS_MICROPRISM             set2027 ACTION key2
+  S MFASS_MFPEAK                 set2018 LIST[8] key3
+  S MFASS_OFF                    set2023 ACTION key0
+ S FCHECK                       set216 TOGGLE key180
+ S SPOTAEAF                     set1554 TOGGLE key37
+ S ONEPUSHAFIIIICMD             set2082 TOGGLE key308
+ S BOKECIRCLEIIIICMD            set2174 TOGGLE key309
+ P (idx171)                     idx171 t34f
+  S RLSFCS_AFS                   set2080 TOGGLE key0
+  S RLSFCS_AFC                   set2081 TOGGLE key1
+ P (idx172)                     idx172 t34f
+  S FOCUSLIMIT_CUSTOM            set2067 TOGGLE key1
+  S FOCUSLIMIT_PRI1              set2068 TOGGLE key2
+  S FOCUSLIMIT_PRI2              set2069 TOGGLE key3
+ S TOUCHMODE                    set278 LIST[4] key125
+TAB idx125 ord119 chld1868af8 rc18
+ P (idx174)                     idx174 t34e
+  P DRVDIAL_BKT                  idx240 t704
+   S BKT_BKTSELECT                set2062 LIST[6] key0
+   P BKT_AEBKT                    idx347 t707
+    P AEBKTSETTING_NUMIIIISTEP     idx409 t7cb
+     S AEBKTSETTING_NUMIIIISTEP                    set1914 LIST[8] key0
+     S AEBKTSETTING_NUMIIIISTEP                    set1915 LIST[9] key1
+    S AEBKTSETTING_SINGLEIIIICONT  set1917 TOGGLE key1
+    S AEBKTSETTING_ORDER           set1918 LIST[4] key2
+   S BKT_ISOBKT                   set2235 LIST[3] key2
+   P BKT_FSBKT                    idx348 t707
+    P FILMBKTSET_FILM1             idx410 t46c
+    P FILMBKTSET_FILM2             idx411 t46c
+    P FILMBKTSET_FILM3             idx412 t46c
+   S BKT_WBBKT                    set2237 LIST[3] key4
+   S BKT_FOCUSBKT                 set1920 TOGGLE key7
+  P DRVDIAL_CH                   idx241 t704
+  P DRVDIAL_CL                   idx242 t704
+  S HDRMODE                      set2247 LIST[5] key4
+  P DRVDIAL_ADVFILTER            idx243 t704
+  P DRVDIAL_ADVFILTER            idx36 t704
+ S SPORTSFINDER                 set1930 TOGGLE key78
+ S PREBURST                     set1931 TOGGLE key79
+ S STIMER                       set1932 LIST[3] key80
+ S STIMERMEMORY                 set1933 TOGGLE key81
+ S SLFTIMLED                    set1934 TOGGLE key82
+ S PHTMTRY                      set1551 LIST[4] key35
+ P (idx175)                     idx175 t34e
+ P (idx176)                     idx176 t34e
+  P ITVL_CAMERATIMER             idx246 t1286
+   S ITVL_CYCLECOUNT.v            set1513 LIST[25] key0
+   S ITVL_CYCLECOUNT.v            set1514 LIST[60] key1
+   S ITVL_CYCLECOUNT.v            set1515 LIST[60] key2
+   S ITVL_CYCLECOUNT.act          set1516 ACTION key3
+   P (idx349)                     idx349 t0
+   P (idx349)                     idx349 t0
+ S INTERVALEXPSTABILIZE         set1510 TOGGLE key196
+ S ITVL_PRIORITY                set1511 TOGGLE key197
+ P (idx177)                     idx177 t34e
+ S HIGHFREQUENCYFLICKER         set2166 TOGGLE key547
+ P (idx178)                     idx178 t34e
+ S ISOAUTO                      set1940 LIST[3] key1
+ S CROPZOOMIIIISTILL            set31 LIST[3] key587
+ S MULTIEXPOSURE                set1935 TOGGLE key64
+ S PIXELSIFTMS                  set2252 LIST[6] key540
+TAB idx126 ord120 chld182a038 rc6
+ P (idx180)                     idx180 t351
+  S <tmpl0>                      set10 SUBMENU key449
+  S <tmpl0>                      set10 SUBMENU key452
+  S <tmpl0>                      set10 SUBMENU key450
+  S <tmpl0>                      set10 SUBMENU key453
+  S <tmpl0>                      set10 SUBMENU key451
+  S <tmpl0>                      set10 SUBMENU key454
+  S <tmpl0>                      set10 SUBMENU key455
+  S <tmpl0>                      set10 SUBMENU key456
+  S <tmpl0>                      set10 SUBMENU key457
+  S <tmpl0>                      set10 SUBMENU key458
+  S <tmpl0>                      set10 SUBMENU key459
+  S <tmpl0>                      set10 SUBMENU key460
+ S RECREDEYE                    set2755 TOGGLE key314
+ S TTLLOCKSET                   set1939 TOGGLE key317
+ S STROBE_FLASHLED              set2790 LIST[4] key313
+ S STROBE_FLASHMASTER           set2734 LIST[4] key315
+ S STROBE_FLASHCH               set2788 LIST[4] key316
+TAB idx127 ord121 chld185e288 rc7
+ P (idx181)                     idx181 t352
+  S MOVMODE.v                    set1558 LIST[7] key0
+  S MOVMODE.v                    set1570 LIST[6] key1
+ P (idx182)                     idx182 t352
+  P HSMOV_ON                     idx248 ted2
+   S HSMOV_ON.v                   set1560 TOGGLE key2
+   S HSMOV_ON.v                   set1595 LIST[4] key0
+   S HSMOV_ON.v                   set1599 LIST[6] key1
+  P HSMOV_ONHDMI                 idx249 ted2
+   S HSMOV_ONHDMI.v               set1597 TOGGLE key0
+ P (idx183)                     idx183 t352
+  S MEDIAREC_MOVSET.v            set2184 LIST[4] key0
+  S MEDIAREC_MOVSET.v            set2188 LIST[7] key1
+  S MEDIAREC_MOVSET.v            set1576 LIST[4] key2
+ P (idx184)                     idx184 t352
+ P (idx185)                     idx185 t352
+ P (idx186)                     idx186 t352
+  S AUDIO_INTERNALMICLEVEL       set1609 LIST[3] key0
+  S AUDIO_EXTERNALMICLEVEL       set1611 LIST[3] key1
+  S MICJACKSET                   set1617 TOGGLE key2
+  S AUDIO_MICLEVELLIMITER        set1619 TOGGLE key3
+  S AUDIO_WINDFILTER             set1621 TOGGLE key4
+  S AUDIO_LOWCUTFILTER           set1623 TOGGLE key5
+  P SOUND_HEADPHONEVOL           idx219 t960
+  P XLR                          idx220 t960
+   P XLR_MICINPUT                 idx316 tf47
+   S XLR_4CHMONITORING            set1630 TOGGLE key2
+   P XLR_4CHHDMIOUTPUT            idx317 tf47
+ S REDFRAME                     set3547 TOGGLE key590
+TAB idx128 ord122 chld46d011 rc-1
+ P (idx187)                     idx187 t353
+  S BASIC_FORMAT                 set325 TOGGLE key186
+  P REGION                       idx250 t356
+   S REGION_REGION                set348 SUBMENU key0
+   S REGION_SUMMERTIME            set356 SUBMENU key1
+  P BASIC_DATETIME               idx251 t356
+   S DATETIME                    set334 LIST[3] key0
+   S DATETIME                    set335 LIST[51] key1
+   S DATETIME                    set336 LIST[12] key2
+   S DATETIME                    set337 LIST[31] key3
+   S DATETIME                    set338 LIST[24] key4
+   S DATETIME                    set339 LIST[60] key5
+   S DATETIME                    set358 TOGGLE key6
+  S BASIC_WRLDCLK                set340 TOGGLE key227
+  P BASIC_LANG                   idx252 t356
+  P BASIC_MYMENUSTL              idx253 t356
+   P MYMENU_MYREG                 idx351 tc95
+    P (idx413)                     idx413 t0
+     S IMAGESIZE                    set1435 SUBMENU key1
+     S IMAGEQUAL                    set1435 SUBMENU key2
+     S RAWCOMP                      set1435 SUBMENU key3
+     S JPEGHEIFSET                  set1435 SUBMENU key4
+     S FS                           set1435 SUBMENU key5
+     S MONOCOLOR                    set1435 SUBMENU key6
+     S GRAIN                        set1435 SUBMENU key7
+     S SHADOWING                    set1435 SUBMENU key8
+     S BLUEEFFECT                   set1435 SUBMENU key9
+     S SMOOTHSKIN                   set1435 SUBMENU key10
+     S WB                           set1435 SUBMENU key13
+     S DRNG                         set1435 SUBMENU key11
+     S DRNGPRIORITY                 set1435 SUBMENU key12
+     S TONE                         set1435 SUBMENU key14
+     S COLOR                        set1435 SUBMENU key17
+     S SHARP                        set1435 SUBMENU key18
+     S HIGHISONR                    set1435 SUBMENU key19
+     S CLARITY                      set1435 SUBMENU key20
+     S LONGNOISE                    set1435 SUBMENU key21
+     S LMO                          set1435 SUBMENU key22
+     S COLSPACE                     set1435 SUBMENU key23
+     S PIXELMAP                     set1435 SUBMENU key24
+     S CSETSTL                      set1435 SUBMENU key25
+     S CEDITSTL                     set1435 SUBMENU key26
+     S AUTOUPSET2                   set1435 SUBMENU key27
+     S MNTADPTIIIICMD               set1435 SUBMENU key84
+    P (idx414)                     idx414 t0
+     P (idx413)                     idx413 tc96
+     P (idx413)                     idx413 tc96
+     P (idx413)                     idx413 tc96
+     P (idx413)                     idx413 tc96
+     P (idx413)                     idx413 tc96
+     P (idx413)                     idx413 tc96
+     P (idx413)                     idx413 tc96
+     P (idx413)                     idx413 tc96
+     P (idx413)                     idx413 tc96
+     P (idx413)                     idx413 tc96
+     P (idx413)                     idx413 tf2b
+     P (idx413)                     idx413 tc96
+     P (idx413)                     idx413 tc96
+     P (idx413)                     idx413 tc96
+     P (idx413)                     idx413 tc96
+     P (idx413)                     idx413 tc96
+     P (idx413)                     idx413 tc96
+     P (idx413)                     idx413 tc96
+     P (idx413)                     idx413 tc96
+     P (idx413)                     idx413 tc96
+    P (idx415)                     idx415 t0
+     P (idx413)                     idx413 tc96
+     P (idx413)                     idx413 tc96
+     P (idx413)                     idx413 tc96
+     P (idx413)                     idx413 tc96
+     P (idx413)                     idx413 tc96
+     P (idx413)                     idx413 tc96
+     P (idx413)                     idx413 tc96
+     P (idx413)                     idx413 tc96
+     P (idx413)                     idx413 tc96
+     P (idx413)                     idx413 tc96
+     P (idx413)                     idx413 tc96
+     P (idx413)                     idx413 tc96
+     P (idx413)                     idx413 tc96
+     P (idx413)                     idx413 tc96
+     P (idx413)                     idx413 tc96
+     P (idx413)                     idx413 tc96
+     P (idx413)                     idx413 tc96
+     P (idx413)                     idx413 tc96
+    P (idx416)                     idx416 t0
+     P (idx413)                     idx413 tc96
+     P (idx413)                     idx413 tc96
+     P (idx413)                     idx413 tc96
+     P (idx413)                     idx413 tc96
+     P (idx413)                     idx413 tc96
+     P (idx413)                     idx413 tc96
+    P (idx417)                     idx417 t0
+     P (idx413)                     idx413 tc96
+     P (idx413)                     idx413 tc96
+     P (idx413)                     idx413 tc96
+     P (idx413)                     idx413 tc96
+     P (idx413)                     idx413 tc96
+     P (idx413)                     idx413 tc96
+     P (idx413)                     idx413 tc96
+    P (idx418)                     idx418 t0
+     P (idx439)                     idx439 t0
+      P SHOW_EVPREVIEW               idx413 t0
+      P SHOW_NATURALLIVEVIEW         idx413 t0
+      P SHOW_FRAME                   idx413 t0
+    P (idx419)                     idx419 t0
+   P MYMENU_MYORD                 idx352 tc95
+    S <tmpl0>                      set10 SUBMENU key0
+    S <tmpl0>                      set10 SUBMENU key1
+    S <tmpl0>                      set10 SUBMENU key2
+    S <tmpl0>                      set10 SUBMENU key3
+    S <tmpl0>                      set10 SUBMENU key4
+    S <tmpl0>                      set10 SUBMENU key5
+    S <tmpl0>                      set10 SUBMENU key6
+    S <tmpl0>                      set10 SUBMENU key7
+    S <tmpl0>                      set10 SUBMENU key8
+    S <tmpl0>                      set10 SUBMENU key9
+    S <tmpl0>                      set10 SUBMENU key10
+    S <tmpl0>                      set10 SUBMENU key11
+    S <tmpl0>                      set10 SUBMENU key12
+    S <tmpl0>                      set10 SUBMENU key13
+    S <tmpl0>                      set10 SUBMENU key14
+    S <tmpl0>                      set10 SUBMENU key15
+   P MYMENU_MYDEL                 idx353 tc95
+    S <tmpl0>                      set10 SUBMENU key0
+    S <tmpl0>                      set10 SUBMENU key1
+    S <tmpl0>                      set10 SUBMENU key2
+    S <tmpl0>                      set10 SUBMENU key3
+    S <tmpl0>                      set10 SUBMENU key4
+    S <tmpl0>                      set10 SUBMENU key5
+    S <tmpl0>                      set10 SUBMENU key6
+    S <tmpl0>                      set10 SUBMENU key7
+    S <tmpl0>                      set10 SUBMENU key8
+    S <tmpl0>                      set10 SUBMENU key9
+    S <tmpl0>                      set10 SUBMENU key10
+    S <tmpl0>                      set10 SUBMENU key11
+    S <tmpl0>                      set10 SUBMENU key12
+    S <tmpl0>                      set10 SUBMENU key13
+    S <tmpl0>                      set10 SUBMENU key14
+    S <tmpl0>                      set10 SUBMENU key15
+  P BASIC_MYMENUMOV              idx254 t356
+   P MYMENU_MYREG                 idx354 tc98
+    P (idx420)                     idx420 t0
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+    P (idx421)                     idx421 t0
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+    P (idx422)                     idx422 t0
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc96
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tf2c
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+    P (idx423)                     idx423 t0
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+    P (idx424)                     idx424 t0
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+     P (idx413)                     idx413 tc99
+    P (idx418)                     idx418 t0
+     P (idx439)                     idx439 t0
+      P SHOW_EVPREVIEW               idx413 t0
+      P SHOW_NATURALLIVEVIEW         idx413 t0
+      P SHOW_FRAME                   idx413 t0
+    P (idx419)                     idx419 t0
+   P MYMENU_MYORD                 idx355 tc98
+    S <tmpl0>                      set10 SUBMENU key0
+    S <tmpl0>                      set10 SUBMENU key1
+    S <tmpl0>                      set10 SUBMENU key2
+    S <tmpl0>                      set10 SUBMENU key3
+    S <tmpl0>                      set10 SUBMENU key4
+    S <tmpl0>                      set10 SUBMENU key5
+    S <tmpl0>                      set10 SUBMENU key6
+    S <tmpl0>                      set10 SUBMENU key7
+    S <tmpl0>                      set10 SUBMENU key8
+    S <tmpl0>                      set10 SUBMENU key9
+    S <tmpl0>                      set10 SUBMENU key10
+    S <tmpl0>                      set10 SUBMENU key11
+    S <tmpl0>                      set10 SUBMENU key12
+    S <tmpl0>                      set10 SUBMENU key13
+    S <tmpl0>                      set10 SUBMENU key14
+    S <tmpl0>                      set10 SUBMENU key15
+   P MYMENU_MYDEL                 idx356 tc98
+    S <tmpl0>                      set10 SUBMENU key0
+    S <tmpl0>                      set10 SUBMENU key1
+    S <tmpl0>                      set10 SUBMENU key2
+    S <tmpl0>                      set10 SUBMENU key3
+    S <tmpl0>                      set10 SUBMENU key4
+    S <tmpl0>                      set10 SUBMENU key5
+    S <tmpl0>                      set10 SUBMENU key6
+    S <tmpl0>                      set10 SUBMENU key7
+    S <tmpl0>                      set10 SUBMENU key8
+    S <tmpl0>                      set10 SUBMENU key9
+    S <tmpl0>                      set10 SUBMENU key10
+    S <tmpl0>                      set10 SUBMENU key11
+    S <tmpl0>                      set10 SUBMENU key12
+    S <tmpl0>                      set10 SUBMENU key13
+    S <tmpl0>                      set10 SUBMENU key14
+    S <tmpl0>                      set10 SUBMENU key15
+  P BASIC_CLEAN                  idx255 t356
+   S CLEAN_SWON                   set1104 TOGGLE key1
+   S CLEAN_SWOFF                  set1105 TOGGLE key2
+  P BASIC_BATTERYCHECK           idx256 t356
+  P VERUP                        idx257 t356
+  S BASIC_RESET                  set378 LIST[4] key235
+  P BASIC_AUTHENTICATION         idx258 t356
+ P (idx188)                     idx188 t353
+  S SOUND_FOCUS                  set282 LIST[4] key168
+  S SOUND_TIMER                  set283 LIST[4] key169
+  S SOUND_BEEP                   set281 LIST[4] key166
+  S RECVOLUMESETTING             set284 LIST[4] key167
+  S SOUND_MSEFSHUT               set289 LIST[4] key173
+  S SOUND_MSEFSHUTSOU            set292 LIST[3] key174
+  S SOUND_ESSHUT                 set290 LIST[4] key175
+  S SOUND_ESSHUTSOU              set293 LIST[3] key176
+  P SOUND_PLAYVOL                idx259 t357
+  S 4CHPLAYSOURCE                set295 TOGGLE key546
+ P (idx189)                     idx189 t353
+  P VIWEMODE                     idx260 t358
+   P VIWEMODE_REC                 idx357 tc1f
+    S VIWEMODE_EYECENSOR           set2415 TOGGLE key2
+    S VIWEMODE_LCDONLY             set2416 TOGGLE key0
+    S VIWEMODE_EVFONLY             set2417 TOGGLE key1
+    S VIWEMODE_EVFONLYIIIIEYECENSOR set2418 TOGGLE key3
+    S VIWEMODE_EYECENSORIIIILCD    set2419 TOGGLE key4
+   P VIWEMODE_PLAY                idx358 tc1f
+  P SHOW_EVFBRT                  idx261 t358
+   P MSG_VALM_EVFBR_AUTO          idx359 t55a
+   P MSG_VALM_EVFBR_MANU          idx360 t0
+  S SHOW_EVFVIVID                set314 SUBMENU key331
+  S SHOW_EVFCOLORADJUST          set317 SUBMENU key332
+  S SHOW_LCDBRT                  set302 SUBMENU key333
+  S SHOW_LCDVIVID                set313 SUBMENU key334
+  S SHOW_LCDCOLORADJUST          set318 SUBMENU key335
+  S SHOW_IMGDSP                  set11 LIST[4] key336
+  S SHOW_ROTATE                  set1202 TOGGLE key337
+  S SHOW_EVPREVIEW               set297 LIST[3] key339
+  S SHOW_NATURALLIVEVIEW         set300 TOGGLE key340
+  P FLOGVIEWASSIST               idx262 t358
+  S SPIRITLEVEL                  set1110 LIST[3] key504
+  S SHOW_FRAME                   set1112 LIST[3] key341
+  S SHOW_ROTPB                   set296 TOGGLE key342
+  S SHOW_SCALE                   set1198 TOGGLE key343
+  S APERTURECINEMALENS           set1199 TOGGLE key344
+  S SHOW_DUALDISP                set1200 TOGGLE key346
+  P SHOW_DSPCUS                  idx263 t358
+   S DSPCUS_FRAME                 set2096 TOGGLE key4
+   S DSPCUS_TARGETMARK            set2112 TOGGLE key20
+   S DSPCUS_FOCUSINDICATOR        set2128 TOGGLE key36
+   S DSPCUS_DISTG                 set2101 TOGGLE key9
+   S DSPCUS_DISTGMF               set2102 TOGGLE key10
+   S DSPCUS_HISTGR                set2099 TOGGLE key7
+   S DSPCUS_BRIGHTIIIIWARN        set2124 TOGGLE key32
+   S DSPCUS_RECMODE               set2114 TOGGLE key22
+   S DSPCUS_SFISO                 set2097 TOGGLE key5
+   S DSPCUS_BACKGROUND            set2115 TOGGLE key23
+   S DSPCUS_EV                    set2110 TOGGLE key18
+   S DSPCUS_EC                    set2109 TOGGLE key17
+   S DSPCUS_FOCUS                 set2113 TOGGLE key21
+   S DSPCUS_AE                    set2105 TOGGLE key13
+   S DSPCUS_ELECTRONICSHUTTER     set2117 TOGGLE key25
+   S DSPCUS_FLSH                  set2106 TOGGLE key14
+   S DSPCUS_DRIVE                 set2116 TOGGLE key24
+   S DSPCUS_BLURRING              set2118 TOGGLE key26
+   S DSPCUS_TOUCHMODE             set2122 TOGGLE key30
+   S DSPCUS_WB                    set2100 TOGGLE key8
+   S DSPCUS_FILMSIM               set2107 TOGGLE key15
+   S DSPCUS_DR                    set2108 TOGGLE key16
+   S DSPCUS_BOOSTMODE             set2121 TOGGLE key29
+   S DSPCUS_TAKENUM               set2092 TOGGLE key0
+   S DSPCUS_PIXQLTY               set2093 TOGGLE key1
+   S DSPCUS_MOVIE                 set2111 TOGGLE key19
+   S DSPCUS_CROPZOOMIIIISTILL     set2127 TOGGLE key35
+   S DSPCUS_NETWORKSTATUS         set2123 TOGGLE key31
+   S DSPCUS_MICLV                 set2119 TOGGLE key27
+   S DSPCUS_GUIDANCEMESSAGE       set2103 TOGGLE key11
+   S DSPCUS_NOMEMORYCARD          set2129 TOGGLE key37
+   S DSPCUS_DATETIME              set2130 TOGGLE key38
+   S DSPCUS_BTTRY                 set2104 TOGGLE key12
+   S DSPCUS_DISPLAYFRAME          set2120 TOGGLE key28
+  P SHOW_OSDLARGEEVF             idx264 t358
+  P SHOW_OSDLARGELCD             idx265 t358
+  P SHOW_OSDLARGECUS             idx266 t358
+   P OSDLARGECUS_BOTTOM           idx362 ta71
+    S OSDLARGECUS_SSPEED           set1407 TOGGLE key0
+    S OSDLARGECUS_APERTURE         set1408 TOGGLE key1
+    S OSDLARGECUS_EXPDIGIT         set1409 TOGGLE key2
+    S OSDLARGECUS_ISO              set1410 TOGGLE key3
+   P OSDLARGECUS_EXPGAUGE         idx363 ta71
+   P OSDLARGECUS_L1               idx364 ta71
+   P OSDLARGECUS_L2               idx364 ta71
+   P OSDLARGECUS_L3               idx364 ta71
+   P OSDLARGECUS_L4               idx364 ta71
+   P OSDLARGECUS_R1               idx364 ta71
+   P OSDLARGECUS_R2               idx364 ta71
+   P OSDLARGECUS_R3               idx364 ta71
+   P OSDLARGECUS_R4               idx364 ta71
+  P SHOW_GUICONTRASTADJ          idx267 t358
+  S WGPS_GPSINFO                 set369 TOGGLE key353
+  P QMENUBASESTL                 idx268 t358
+  P QMENUBASEMOV                 idx269 t358
+ P (idx190)                     idx190 t353
+  P BOTTON_8LEVER                idx270 t359
+   P 8LEVER_PUSH                  idx365 td4c
+   P 8LEVER_TILT                  idx366 td4c
+  P SETUP_Q_CUSTOMSTL_F          idx271 t359
+   P MSG_VALM_AUTORESERVE_16      idx367 tcfb
+    P (idx425)                     idx425 t0
+    P (idx425)                     idx425 t0
+    P (idx425)                     idx425 t0
+    P (idx425)                     idx425 t0
+    P (idx425)                     idx425 t0
+    P (idx425)                     idx425 t0
+    P (idx425)                     idx425 t0
+    P (idx425)                     idx425 t0
+    P (idx425)                     idx425 t0
+    P (idx425)                     idx425 t0
+    P (idx425)                     idx425 t0
+    P (idx425)                     idx425 t0
+    P (idx425)                     idx425 t0
+    P (idx425)                     idx425 t0
+    P (idx425)                     idx425 t0
+    P (idx425)                     idx425 t0
+   P MSG_VALM_AUTORESERVE_12      idx367 tcfb
+    P (idx425)                     idx425 t0
+    P (idx425)                     idx425 t0
+    P (idx425)                     idx425 t0
+    P (idx425)                     idx425 t0
+    P (idx425)                     idx425 t0
+    P (idx425)                     idx425 t0
+    P (idx425)                     idx425 t0
+    P (idx425)                     idx425 t0
+    P (idx425)                     idx425 t0
+    P (idx425)                     idx425 t0
+    P (idx425)                     idx425 t0
+    P (idx425)                     idx425 t0
+   P MSG_VALM_AUTORESERVE_8       idx367 tcfb
+    P (idx425)                     idx425 t0
+    P (idx425)                     idx425 t0
+    P (idx425)                     idx425 t0
+    P (idx425)                     idx425 t0
+    P (idx425)                     idx425 t0
+    P (idx425)                     idx425 t0
+    P (idx425)                     idx425 t0
+    P (idx425)                     idx425 t0
+   P MSG_VALM_AUTORESERVE_4       idx367 tcfb
+    P (idx425)                     idx425 t0
+    P (idx425)                     idx425 t0
+    P (idx425)                     idx425 t0
+    P (idx425)                     idx425 t0
+  P SETUP_Q_CUSTOMMOV_F          idx272 t359
+   P MSG_VALM_AUTORESERVE_16      idx368 tcfc
+    P (idx426)                     idx426 t0
+    P (idx426)                     idx426 t0
+    P (idx426)                     idx426 t0
+    P (idx426)                     idx426 t0
+    P (idx426)                     idx426 t0
+    P (idx426)                     idx426 t0
+    P (idx426)                     idx426 t0
+    P (idx426)                     idx426 t0
+    P (idx426)                     idx426 t0
+    P (idx426)                     idx426 t0
+    P (idx426)                     idx426 t0
+    P (idx426)                     idx426 t0
+    P (idx426)                     idx426 t0
+    P (idx426)                     idx426 t0
+    P (idx426)                     idx426 t0
+    P (idx426)                     idx426 t0
+   P MSG_VALM_AUTORESERVE_12      idx368 tcfc
+    P (idx426)                     idx426 t0
+    P (idx426)                     idx426 t0
+    P (idx426)                     idx426 t0
+    P (idx426)                     idx426 t0
+    P (idx426)                     idx426 t0
+    P (idx426)                     idx426 t0
+    P (idx426)                     idx426 t0
+    P (idx426)                     idx426 t0
+    P (idx426)                     idx426 t0
+    P (idx426)                     idx426 t0
+    P (idx426)                     idx426 t0
+    P (idx426)                     idx426 t0
+   P MSG_VALM_AUTORESERVE_8       idx368 tcfc
+    P (idx426)                     idx426 t0
+    P (idx426)                     idx426 t0
+    P (idx426)                     idx426 t0
+    P (idx426)                     idx426 t0
+    P (idx426)                     idx426 t0
+    P (idx426)                     idx426 t0
+    P (idx426)                     idx426 t0
+    P (idx426)                     idx426 t0
+   P MSG_VALM_AUTORESERVE_4       idx368 tcfc
+    P (idx426)                     idx426 t0
+    P (idx426)                     idx426 t0
+    P (idx426)                     idx426 t0
+    P (idx426)                     idx426 t0
+  P BOTTON_FNBN                  idx273 t359
+   P MSG_OTHER_FNANDBTSET_BTSET   idx369 t5ba
+    P PAIRING                      idx290 t1232
+    S BT_BLECONNECT                set1060 TOGGLE key1
+   P MSG_OHTER_FNBN_FN1           idx370 t5ba
+   P MSG_OHTER_FNBN_FN2           idx370 t5ba
+   P MSG_OHTER_FNBN_FN3           idx370 t5ba
+   P MSG_OHTER_FNBN_FN4           idx370 t5ba
+   P MSG_OHTER_FNBN_FN5           idx370 t5ba
+   P MSG_OHTER_FNBN_FN6           idx370 t5ba
+   P MSG_OHTER_FNBN_TFN1          idx370 t5ba
+   P __DUMMY__                    idx370 t5ba
+   P MSG_OHTER_FNBN_TFN2          idx370 t5ba
+   P MSG_OHTER_FNBN_TFN3          idx370 t5ba
+   P MSG_OHTER_FNBN_TFN4          idx370 t5ba
+   P MSG_OHTER_FNBN_AEL           idx370 t5ba
+   P MSG_OHTER_FNBN_AFON          idx370 t5ba
+   P MSG_OHTER_FNBN_RDIAL         idx370 t5ba
+   P MSG_OHTER_FNBN_Q             idx370 t5ba
+   P __DUMMY2__                   idx370 t5ba
+   P MSG_OHTER_FNBN_VIEWMODE      idx370 t5ba
+  P FNBN_PWRZM                   idx274 t359
+   P MSG_OHTER_FNBN_LFN1          idx370 te4a
+   P MSG_OHTER_FNBN_LFN2          idx370 te4a
+   P MSG_OHTER_FNBN_LFN3          idx370 te4a
+  S BOTTON_SELECTERBUTTON        set1315 TOGGLE key364
+  P BOTTON_COMMANDDIAL           idx276 t359
+   P MSG_OHTER_COMMANDDIAL_FRONTCMD1 idx375 t9f1
+   P MSG_OHTER_COMMANDDIAL_FRONTCMD2 idx376 t9f1
+   P MSG_OHTER_COMMANDDIAL_FRONTCMD3 idx377 t9f1
+   P MSG_OHTER_COMMANDDIAL_REARCMD idx378 t9f1
+  S SSTUNING                     set1301 TOGGLE key365
+  P DIALDIRECTION                idx277 t359
+   S DIALDIRECTION_FRONT          set1311 TOGGLE key0
+   S DIALDIRECTION_REAR           set1312 TOGGLE key1
+  P BOTTON_HALFPUSHAF            idx278 t359
+   S HALFPUSHAF_AFS               set482 TOGGLE key0
+   S HALFPUSHAF_AFC               set483 TOGGLE key1
+  P BOTTON_HALFPUSHAE            idx279 t359
+   S HALFPUSHAE_AFS               set485 TOGGLE key0
+   S HALFPUSHAE_AFC               set486 TOGGLE key1
+  S BOTTON_NOLENSSHU             set487 TOGGLE key373
+  S BASIC_NOCARD                 set488 TOGGLE key374
+  P PWRZM                        idx280 t359
+   S PWRZM_FOCUSRING              set1172 TOGGLE key0
+   P <id1402>                     idx379 t1404
+    P MSG_VALM_FOCUSRINGOPERATION_LINEAR idx427 t1404
+     P <id1409>                     idx440 t1407
+      S PWRZM_FOCUSRINGOP.v          set1184 LIST[10] key0
+      S PWRZM_FOCUSRINGOP.v          set1186 LIST[10] key1
+     P <id140a>                     idx440 t1407
+      S PWRZM_FOCUSRINGOP.v          set1184 LIST[10] key0
+      S PWRZM_FOCUSRINGOP.v          set1186 LIST[10] key1
+     P <id140b>                     idx440 t1407
+      S PWRZM_FOCUSRINGOP.v          set1184 LIST[10] key0
+      S PWRZM_FOCUSRINGOP.v          set1186 LIST[10] key1
+   P <id1403>                     idx380 t1405
+    P MSG_VALM_FOCUSRINGOPERATION_LINEAR idx427 t1405
+     P <id1409>                     idx440 t1407
+      S PWRZM_FOCUSRINGOP.v          set1184 LIST[10] key0
+      S PWRZM_FOCUSRINGOP.v          set1186 LIST[10] key1
+     P <id140a>                     idx440 t1407
+      S PWRZM_FOCUSRINGOP.v          set1184 LIST[10] key0
+      S PWRZM_FOCUSRINGOP.v          set1186 LIST[10] key1
+     P <id140b>                     idx440 t1407
+      S PWRZM_FOCUSRINGOP.v          set1184 LIST[10] key0
+      S PWRZM_FOCUSRINGOP.v          set1186 LIST[10] key1
+   S PWRZM_FOCUSFNSPEED           set1194 LIST[8] key3
+   P PWRZM_ZOOMFNSPEED            idx381 te4f
+   P PWRZM_FNMODE                 idx382 te4f
+   P PWRZM_RINGDIRECTION          idx383 te4f
+   P PWRZM_CONTROLLER             idx384 te4f
+  S BOTTON_AEAFLOCK              set212 TOGGLE key379
+  S BOTTON_AWBLOCK               set213 TOGGLE key380
+  S BOTTON_APERTURERINGAUTO      set2044 TOGGLE key369
+  S BOTTON_FNUMBER               set2039 LIST[3] key383
+  S SETUP_PLAYBACKFN1_BUTON      set3000 LIST[3] key584
+  P TOUCHSET                     idx281 t359
+   S TOUCHSET_RECTOUCHPANEL       set2047 TOGGLE key1
+   S TOUCHSET_DOUBLETAPSET        set2048 TOGGLE key2
+   S TOUCHSET_TOUCHFUNCTION       set2049 TOGGLE key3
+   S TOUCHSET_TOUCHZOOM           set2050 TOGGLE key4
+   S TOUCHSET_PLAYTOUCHPANEL      set2051 TOGGLE key5
+   S TOUCHSET_TOUCHPAD            set2052 LIST[8] key6
+  P BOTTON_LOCK                  idx282 t359
+   S LOCK_SPECIFIEDLOCK           set1206 LIST[3] key0
+   P LOCK_FUNCTIONALLOCK          idx385 t75a
+    S FUNCTIONALLOCK_FOCUSMODE     set1208 TOGGLE key0
+    S FUNCTIONALLOCK_FNUM_COMMON   set1209 TOGGLE key1
+    S FUNCTIONALLOCK_SHUTTERSPEED_COMMON set1210 TOGGLE key2
+    S FUNCTIONALLOCK_ISO_COMMON    set1211 TOGGLE key3
+    S FUNCTIONALLOCK_EXPOSURE_COMMON set1212 TOGGLE key4
+    S FUNCTIONALLOCK_WB_COMMON     set1264 TOGGLE key67
+    S FUNCTIONALLOCK_FS_COMMON     set1265 TOGGLE key68
+    S FUNCTIONALLOCK_FACEEYE_COMMON set1261 TOGGLE key53
+    S FUNCTIONALLOCK_SUBJECTDETECTION_COMMON set1262 TOGGLE key54
+    S FUNCTIONALLOCK_AE_COMMON     set1218 TOGGLE key9
+    S FUNCTIONALLOCK_TOUCHMODE_COMMON set1263 TOGGLE key55
+    S FUNCTIONALLOCK_DRV           set1213 TOGGLE key5
+    S FUNCTIONALLOCK_STILLMOVSELECTOR set1215 TOGGLE key6
+    S FUNCTIONALLOCK_OISSW         set1219 TOGGLE key10
+    S FUNCTIONALLOCK_QBUTTON       set1221 TOGGLE key12
+    S FUNCTIONALLOCK_VIEWMODE      set1222 TOGGLE key13
+    S FUNCTIONALLOCK_DISP          set1223 TOGGLE key14
+    S FUNCTIONALLOCK_AEL           set1226 TOGGLE key17
+    S FUNCTIONALLOCK_AFON          set1231 TOGGLE key21
+    S FUNCTIONALLOCK_FOCUSLEVER    set1277 TOGGLE key69
+    S FUNCTIONALLOCK_FN1           set1238 TOGGLE key28
+    S FUNCTIONALLOCK_FN2           set1240 TOGGLE key30
+    S FUNCTIONALLOCK_FN3           set1234 TOGGLE key24
+    S FUNCTIONALLOCK_FN4           set1236 TOGGLE key26
+    S FUNCTIONALLOCK_FN5           set1237 TOGGLE key27
+    S FUNCTIONALLOCK_FN6           set1235 TOGGLE key25
+    S FUNCTIONALLOCK_TFN1          set1250 TOGGLE key39
+    S FUNCTIONALLOCK_TFN2          set1251 TOGGLE key40
+    S FUNCTIONALLOCK_TFN3          set1252 TOGGLE key41
+    S FUNCTIONALLOCK_TFN4          set1253 TOGGLE key42
+    S FUNCTIONALLOCK_LFN1          set1247 TOGGLE key43
+    S FUNCTIONALLOCK_LFN2          set1248 TOGGLE key44
+    S FUNCTIONALLOCK_LFN3          set1249 TOGGLE key45
+    S FUNCTIONALLOCK_FDIAL         set1281 TOGGLE key73
+    S FUNCTIONALLOCK_RDIAL         set1282 TOGGLE key74
+    S FUNCTIONALLOCK_PSHIFT_STILL  set1220 TOGGLE key11
+    S FUNCTIONALLOCK_COLSPC_STILL  set1275 TOGGLE key65
+    S FUNCTIONALLOCK_AFMODE_STILL  set1259 TOGGLE key51
+    S FUNCTIONALLOCK_OTHERRECMENU_STILL set1266 TOGGLE key56
+    S FUNCTIONALLOCK__MOVAFMODE_MOV set1285 TOGGLE key77
+    S FUNCTIONALLOCK_OTHERMOVMENU_MOV set1286 TOGGLE key78
+    S FUNCTIONALLOCK_BTPAIRING     set1287 TOGGLE key79
+    S FUNCTIONALLOCK_BTONOFF       set1288 TOGGLE key80
+    S DSPCUS_CONNECTIONMODE        set1292 TOGGLE key84
+    S FUNCTIONALLOCK_WIRELESSINFO  set1293 TOGGLE key85
+    S FUNCTIONALLOCK_OTHERNETWORKMENU set1290 TOGGLE key82
+    S FUNCTIONALLOCK_FORMAT        set1267 TOGGLE key57
+    S FUNCTIONALLOCK_DELETE        set1268 TOGGLE key58
+    S FUNCTIONALLOCK_REGION        set1291 TOGGLE key83
+    S FUNCTIONALLOCK_RESET         set1270 TOGGLE key60
+    S FUNCTIONALLOCK_SOUND         set1272 TOGGLE key62
+    S FUNCTIONALLOCK_SHOW          set1273 TOGGLE key63
+    S FUNCTIONALLOCK_OTHERSETUPMENU set1276 TOGGLE key66
+ P (idx191)                     idx191 t353
+  S POWER_APWROFF                set328 LIST[6] key0
+  S POWER_HIPF                   set1426 LIST[3] key3
+  P EVFLCDBOOST                  idx283 t35a
+  S _AUTOPOWEROFFTEMP            set331 TOGGLE key8
+ P (idx192)                     idx192 t353
+  S SAVE_FRMNO                   set13 TOGGLE key319
+  P SAVE_FILNAME                 idx284 t35b
+   P MSG_VALM_FILNAME_SRGB        idx386 t5fa
+   P MSG_VALM_FILNAME_ADOBERGB    idx387 t5fa
+  P SAVE_DUALSTL                 idx285 t35b
+  S SAVE_SELECTSLOTIIIISTILL     set277 TOGGLE key324
+  S SAVE_SELECTFOLDER            set1911 TOGGLE key327
+  P SAVE_COPYRIGHT               idx286 t35b
+   S COPYRIGHT_COPYRIGHTINFO      set1900 ACTION key0
+   P COPYRIGHT_AUTHOR             idx390 t787
+    S AUTHOR                    set2657 BANK-EDITOR key1
+    S AUTHOR                    set2654 BANK-EDITOR key0
+    S AUTHOR                    set2660 BANK-EDITOR key2
+   P COPYRIGHT_COPYRIGHTOWNER     idx391 t1427
+    S COPYRIGHTOWNER                    set2658 BANK-EDITOR key1
+    S COPYRIGHTOWNER                    set2655 BANK-EDITOR key0
+    S COPYRIGHTOWNER                    set2661 BANK-EDITOR key2
+   S COPYRIGHT_COPYRIGHTRESET     set1901 ACTION key3
+  S WGPS_RECORD                  set368 TOGGLE key586
+TAB idx129 ord123 chld179dbb0 rc8
+ P (idx195)                     idx195 t1049
+  P BT_PAIRINGREG                idx290 t113e
+  P BT_PAIRINGCELECT_2           idx291 t113e
+  P BT_PAIRINGDEL_2              idx292 t113e
+  P BT_PAIRINGLIST               idx293 t113e
+  S BT_BLECONNECT                set1060 TOGGLE key4
+  P BT_SPHONEAUTORESERVE         idx294 t113e
+  S BT_SPHONESYNC2               set1068 TOGGLE key6
+  P COMMON_CAMERANAME            idx295 t113e
+  S BT_POWERON                   set1070 TOGGLE key7
+  S SPSETTING_SENDOFF            set1065 TOGGLE key9
+  S BT_SPHONERESIZE              set500 TOGGLE key10
+  P LINKUP_5GHZ                  idx296 t113e
+  P BT_SENDTARGET                idx297 t113e
+   S MSG_VALM_BT_SENDTARGET_JPEG  set3063 TOGGLE key0
+   S FRAMEIOFILE_RAW              set3065 TOGGLE key1
+   S MSG_VALM_BT_SENDTARGET_HEIF  set3064 TOGGLE key2
+ S AIRPLANEMODE                 set3043 TOGGLE key573
+ P (idx196)                     idx196 t1049
+  P 1                            idx155 t138b
+   P (idx396)                     idx396 t0
+    P SETEDIT_ACCESSPOINT          idx406 t10dc
+     S PCBACKUP_SIMPLE                    set602 ACTION key0
+     S PCBACKUPP_MANUAL                    set603 TOGGLE key1
+    S SETEDIT_IPADDRESS            set604 TOGGLE key1
+   P (idx196)                     idx196 t0
+  P 2                            idx155 t138b
+   P (idx396)                     idx396 t0
+    P SETEDIT_ACCESSPOINT          idx406 t10dc
+     S PCBACKUP_SIMPLE                    set602 ACTION key0
+     S PCBACKUPP_MANUAL                    set603 TOGGLE key1
+    S SETEDIT_IPADDRESS            set604 TOGGLE key1
+   P (idx196)                     idx196 t0
+  P 3                            idx155 t138b
+   P (idx396)                     idx396 t0
+    P SETEDIT_ACCESSPOINT          idx406 t10dc
+     S PCBACKUP_SIMPLE                    set602 ACTION key0
+     S PCBACKUPP_MANUAL                    set603 TOGGLE key1
+    S SETEDIT_IPADDRESS            set604 TOGGLE key1
+   P (idx196)                     idx196 t0
+  P 4                            idx155 t138b
+   P (idx396)                     idx396 t0
+    P SETEDIT_ACCESSPOINT          idx406 t10dc
+     S PCBACKUP_SIMPLE                    set602 ACTION key0
+     S PCBACKUPP_MANUAL                    set603 TOGGLE key1
+    S SETEDIT_IPADDRESS            set604 TOGGLE key1
+   P (idx196)                     idx196 t0
+  P 5                            idx155 t138b
+   P (idx396)                     idx396 t0
+    P SETEDIT_ACCESSPOINT          idx406 t10dc
+     S PCBACKUP_SIMPLE                    set602 ACTION key0
+     S PCBACKUPP_MANUAL                    set603 TOGGLE key1
+    S SETEDIT_IPADDRESS            set604 TOGGLE key1
+   P (idx196)                     idx196 t0
+ P (idx197)                     idx197 t1049
+  P FRAMEIO_FILETYPE             idx298 t137b
+   S FRAMEIOFILE_MOVMP4           set3074 TOGGLE key2
+   S FRAMEIOFILE_JPEG             set3075 TOGGLE key3
+   S FRAMEIOFILE_RAW              set3076 TOGGLE key4
+   S FRAMEIOFILE_HEIF             set3077 TOGGLE key5
+   S FRAMEIOFILE_TIFF             set3078 TOGGLE key6
+  P FRAMEIO_UPROADSET            idx299 t137b
+   P FRAMEIO_AUTOSEND             idx397 t13b2
+   S FRAMEIO_GOSTOP               set3562 TOGGLE key2
+   S FRAMEIO_PWOFFSEND            set1067 TOGGLE key3
+   P FRAMEIO_ROOTPROOF            idx398 t13b2
+    P ROOTPROOFSET_CARD            idx436 t11ae
+  P FRAMEIO_UPROADSTATUS         idx300 t137b
+  P FRAMEIO_SENDLIST             idx301 t137b
+  S FRAMEIO_RESET                set3565 ACTION key7
+ S LINKUP_CONNECTIONMODE        set493 LIST[6] key579
+ P (idx199)                     idx199 t1049
+ P (idx200)                     idx200 t1049
+ P (idx201)                     idx201 t1049
+TAB idx130 ord124 chld1bbfa48 rc16
+ P (idx123)                     idx123 t354
+  P MSG_VALM_WB_AUTOW            idx143 t2bc
+   S X_REC_WB_TUNE_TITLE                    set1758 SUBMENU key0
+   S X_REC_WB_TUNE_TITLE                    set1803 SUBMENU key1
+  P X_REC_D_MENU_SP_WB_AUTO      idx143 t2bc
+   S X_REC_WB_TUNE_TITLE                    set1758 SUBMENU key0
+   S X_REC_WB_TUNE_TITLE                    set1803 SUBMENU key1
+  P MSG_VALM_WB_AUTOA            idx143 t2bc
+   S X_REC_WB_TUNE_TITLE                    set1758 SUBMENU key0
+   S X_REC_WB_TUNE_TITLE                    set1803 SUBMENU key1
+  P REC_WB_CUSTOM1_MSG_W         idx143 t2bc
+   S X_REC_WB_TUNE_TITLE                    set1758 SUBMENU key0
+   S X_REC_WB_TUNE_TITLE                    set1803 SUBMENU key1
+  P REC_WB_CUSTOM2_MSG_W         idx143 t2bc
+   S X_REC_WB_TUNE_TITLE                    set1758 SUBMENU key0
+   S X_REC_WB_TUNE_TITLE                    set1803 SUBMENU key1
+  P REC_WB_CUSTOM3_MSG_W         idx143 t2bc
+   S X_REC_WB_TUNE_TITLE                    set1758 SUBMENU key0
+   S X_REC_WB_TUNE_TITLE                    set1803 SUBMENU key1
+  P X_REC_D_MENU_SP_WB_K         idx238 t2bc
+   S WB_K                    set1493 TOGGLE key0
+   S WB_K                    set1495 LIST[10] key1
+   S WB_K                    set1497 LIST[10] key2
+   S WB_K                    set1499 LIST[10] key3
+   P (idx143)                     idx143 tbe5
+    S X_REC_WB_TUNE_TITLE                    set1758 SUBMENU key0
+    S X_REC_WB_TUNE_TITLE                    set1803 SUBMENU key1
+  P X_REC_D_MENU_SP_WB_FINE      idx143 t2bc
+   S X_REC_WB_TUNE_TITLE                    set1758 SUBMENU key0
+   S X_REC_WB_TUNE_TITLE                    set1803 SUBMENU key1
+  P X_REC_D_MENU_SP_WB_SHADE     idx143 t2bc
+   S X_REC_WB_TUNE_TITLE                    set1758 SUBMENU key0
+   S X_REC_WB_TUNE_TITLE                    set1803 SUBMENU key1
+  P X_REC_D_MENU_SP_WB_KEIKOU1   idx143 t2bc
+   S X_REC_WB_TUNE_TITLE                    set1758 SUBMENU key0
+   S X_REC_WB_TUNE_TITLE                    set1803 SUBMENU key1
+  P X_REC_D_MENU_SP_WB_KEIKOU2   idx143 t2bc
+   S X_REC_WB_TUNE_TITLE                    set1758 SUBMENU key0
+   S X_REC_WB_TUNE_TITLE                    set1803 SUBMENU key1
+  P X_REC_D_MENU_SP_WB_KEIKOU3   idx143 t2bc
+   S X_REC_WB_TUNE_TITLE                    set1758 SUBMENU key0
+   S X_REC_WB_TUNE_TITLE                    set1803 SUBMENU key1
+  P X_REC_D_MENU_SP_WB_DENKYU    idx143 t2bc
+   S X_REC_WB_TUNE_TITLE                    set1758 SUBMENU key0
+   S X_REC_WB_TUNE_TITLE                    set1803 SUBMENU key1
+  P X_REC_D_MENU_SP_WB_WATER     idx143 t2bc
+   S X_REC_WB_TUNE_TITLE                    set1758 SUBMENU key0
+   S X_REC_WB_TUNE_TITLE                    set1803 SUBMENU key1
+ P (idx123)                     idx123 t354
+  P (idx141)                     idx141 t2b6
+  P (idx142)                     idx142 t2b6
+ P (idx124)                     idx124 t354
+ S <nav>                        set0 ACTION key152
+ S <nav>                        set0 ACTION key152
+ S <nav>                        set0 ACTION key152
+ S <nav>                        set0 ACTION key152
+ S <nav>                        set0 ACTION key152
+ S <nav>                        set0 ACTION key152
+ S <nav>                        set0 ACTION key152
+ S <nav>                        set0 ACTION key152
+ S <nav>                        set0 ACTION key152
+ S <nav>                        set0 ACTION key152
+ S <nav>                        set0 ACTION key152
+ S <nav>                        set0 ACTION key152
+ S <nav>                        set0 ACTION key152
+= tabs 8 pages 457 settings 498

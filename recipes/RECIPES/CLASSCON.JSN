@@ -1,0 +1,30 @@
+{
+  "protected": true,
+  "v": 1,
+  "name": "Classic Continental",
+  "author": "Richard (@richardgphotos)",
+  "source_url": "https://filmsimrecipes.com/project/classic-continental/",
+  "source_attribution": "Filmsim Recipes; X70 mapping",
+  "film_simulation": "Classic Negative",
+  "dynamic_range": "dr_auto",
+  "white_balance": "kelvin",
+  "wb_kelvin": 6300,
+  "white_balance_red": 3,
+  "white_balance_blue": -2,
+  "highlight": -1,
+  "shadow": 1,
+  "color": -1,
+  "sharpness": -2,
+  "high_iso_nr": 0,
+  "iso": -1,
+  "auto_iso1": {
+    "base": 200,
+    "maximum": 1600,
+    "min_shutter_denominator": 60
+  },
+  "grain_roughness": "weak",
+  "grain_size": "small",
+  "color_chrome_effect": "weak",
+  "color_chrome_fx_blue": "weak",
+  "description": "Approximation: Highlight -0.5 -> -1; Sharpness -4 -> -2. Page 'Adjustments -1' unlabeled; verify."
+}

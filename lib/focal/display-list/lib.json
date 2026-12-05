@@ -1,0 +1,7 @@
+{
+  "description": "Display lists: the retained content of compositor layers",
+  "architectures": ["aarch64"],
+  "sources": ["display_list.c"],
+  "libs": ["libc"],
+  "flags": "-O3 -std=gnu99"
+}

@@ -1,0 +1,29 @@
+{
+  "name": "xt5-431",
+  "firmware": "xt5-431",
+  "firmware_sha256": "790d6deecf26766188b0e506e40645e6b816addfeba39a52334349405421724e",
+  "arch": "aarch64",
+  "abi": "aapcs64-lp64-le",
+  "hook_record_version": 2,
+  "region": {
+    "name": "low-ram-probe",
+    "address": "0x004c0000",
+    "size": "0x10000"
+  },
+  "runtime_region": {
+    "address": "0x004c0000",
+    "size": "0x10000"
+  },
+  "island": {
+    "address": "0x004d0000",
+    "size": "0x4000"
+  },
+  "load_ready": {
+    "address": "0x01c1f220",
+    "value": 1,
+    "description": "Stock cache-dispatch ready flag, confirmed in normal REC via SD-F7 FF80 live read (2026-11-26)"
+  },
+  "notes": "Normal-REC SD-F7 live probe (2026-11-26). SYSLOG MITIGATION PROVEN: arena 0x4C0000 and island 0x4D0000 fall inside kernel syslog bank 1 record range [0x4BE034, 0x4DDFF4), but writing 0 to the syslog enable flag at 0x9FC58 stops all bank writes. With syslog disabled: arena and island zeroed, verified stable over 5s, cursor frozen, camera still functioning. The runtime installer must disable syslog (write 0 to 0x9FC58) before placing code. Translation L2=0x400609 (AF, EL1 RW, PXN clear), WriteMemory works. load_ready [0x01c1f220]=1 confirmed live in REC. Callback slot [0x020046c8]=0x02c09714 confirmed. All 9 code_checks pass live (chunked reads, max 248B per read). core=0 (peer X-M5 + XPP gateway evidence; direct MPIDR measurement needs runtime-install-probe-xp5 mod). Evidence: research/xt5-431/runtime-arena.md, research/xt5-431/mod-placement.md (Nov 16 syslog banks).",
+  "settings_processor": "xprocessor5",
+  "uncached_alias": "0x0"
+}

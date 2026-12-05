@@ -1,0 +1,36 @@
+{
+  "protected": true,
+  "v": 1,
+  "name": "Yakisugi",
+  "author": "Mehdi Berrada",
+  "source_url": "https://film.recipes/2022/08/11/yakisugi-film-recipe-by-mehdi-berrada/",
+  "source_attribution": "Film Recipes for Fujifilm; X70 mapping",
+  "film_simulation": "Classic Chrome",
+  "dynamic_range": "dr200",
+  "white_balance": "kelvin",
+  "wb_kelvin": 7700,
+  "white_balance_red": 0,
+  "white_balance_blue": 0,
+  "highlight": 0,
+  "shadow": 2,
+  "color": -2,
+  "sharpness": -1,
+  "high_iso_nr": -2,
+  "stock_choices": {
+    "values": [
+      {
+        "setting": "noise_reduction",
+        "value": "luma_off"
+      }
+    ]
+  },
+  "iso": -1,
+  "auto_iso1": {
+    "base": 200,
+    "maximum": 6400,
+    "min_shutter_denominator": 60
+  },
+  "grain_roughness": "strong",
+  "grain_size": "large",
+  "description": "Approximation: COLOR -3 -> -2 (exact -3 once +-4 lands); NR -4 -> LUMA NR OFF (approx). Auto ISO not specified."
+}

@@ -1,0 +1,26 @@
+{
+  "protected": true,
+  "v": 1,
+  "name": "Scanned Negative",
+  "author": "Ritchie Roesch (Fuji X Weekly)",
+  "source_url": "https://fujixweekly.com/2022/01/24/fujifilm-x-t1-x-trans-ii-film-simulation-recipe-scanned-negative/",
+  "source_attribution": "Fuji X Weekly; X70 mapping",
+  "film_simulation": "Pro Neg. Std",
+  "dynamic_range": "dr200",
+  "white_balance": "kelvin",
+  "wb_kelvin": 5300,
+  "white_balance_red": -5,
+  "white_balance_blue": -4,
+  "highlight": -1,
+  "shadow": 0,
+  "color": -2,
+  "sharpness": 0,
+  "high_iso_nr": -2,
+  "iso": -1,
+  "auto_iso1": {
+    "base": 200,
+    "maximum": 3200,
+    "min_shutter_denominator": 60
+  },
+  "description": "Typical exposure compensation +1/3 to +2/3"
+}

@@ -1,0 +1,27 @@
+{
+  "protected": true,
+  "v": 1,
+  "name": "Cinematic Gold",
+  "author": "Grischa (@gr.scha)",
+  "source_url": "https://filmsimrecipes.com/project/cinematic-gold/",
+  "source_attribution": "Filmsim Recipes; X70 mapping",
+  "film_simulation": "Classic Negative",
+  "dynamic_range": "dr400",
+  "white_balance": "daylight",
+  "white_balance_red": 4,
+  "white_balance_blue": -5,
+  "highlight": 0,
+  "shadow": 2,
+  "color": -2,
+  "sharpness": -2,
+  "high_iso_nr": -2,
+  "iso": -1,
+  "auto_iso1": {
+    "base": 640,
+    "maximum": 1600,
+    "min_shutter_denominator": 60
+  },
+  "grain_roughness": "strong",
+  "grain_size": "small",
+  "description": "Approximation: Shadow +3 -> +2; Sharpness -4 -> -2; NR -2 stock. CCE/FX Blue not listed (Off)."
+}

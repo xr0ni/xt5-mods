@@ -1,0 +1,7 @@
+{
+  "description": "Software renderer: CPU rasterizer, interim until the XP5 GL backend lands",
+  "architectures": ["aarch64"],
+  "sources": ["draw.c"],
+  "libs": ["focal/gl-renderer"],
+  "flags": "-Os -std=gnu99"
+}

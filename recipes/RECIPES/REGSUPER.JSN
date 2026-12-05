@@ -1,0 +1,37 @@
+{
+  "protected": true,
+  "v": 1,
+  "name": "Reggie's Superia",
+  "author": "Reggie Ballesteros (Reggie B); posted by Ritchie Roesch",
+  "source_url": "https://fujixweekly.com/2026/03/12/reggies-superia-a-fujifilm-recipe-for-x-trans-iv-v-cameras/",
+  "source_attribution": "Fuji X Weekly; X70 mapping",
+  "film_simulation": "Classic Negative",
+  "dynamic_range": "dr_auto",
+  "white_balance": "auto",
+  "white_balance_red": 1,
+  "white_balance_blue": -3,
+  "highlight": -2,
+  "shadow": -1,
+  "color": 1,
+  "sharpness": -2,
+  "high_iso_nr": -2,
+  "stock_choices": {
+    "values": [
+      {
+        "setting": "noise_reduction",
+        "value": "luma_off"
+      }
+    ]
+  },
+  "iso": -1,
+  "auto_iso1": {
+    "base": 200,
+    "maximum": 6400,
+    "min_shutter_denominator": 60
+  },
+  "grain_roughness": "strong",
+  "grain_size": "large",
+  "color_chrome_effect": "strong",
+  "color_chrome_fx_blue": "strong",
+  "description": "Approximation: NR -4 -> LUMA NR OFF (approx). Everything else exact."
+}

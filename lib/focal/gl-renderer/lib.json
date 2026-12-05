@@ -1,0 +1,7 @@
+{
+  "description": "Compositor layer trees: portable quad batch builder (aarch64 subset of gl-renderer)",
+  "architectures": ["aarch64"],
+  "sources": ["batch.c"],
+  "libs": ["focal/layer", "glyphs", "vectors"],
+  "flags": "-O3 -std=gnu99 -Wno-missing-braces"
+}

@@ -1,0 +1,28 @@
+{
+  "protected": true,
+  "v": 1,
+  "name": "Chris Classic",
+  "author": "Chris Rahim (@chris.rahim)",
+  "source_url": "https://filmsimrecipes.com/project/chris-classic/",
+  "source_attribution": "Filmsim Recipes; X70 mapping",
+  "film_simulation": "Classic Negative",
+  "dynamic_range": "dr400",
+  "white_balance": "kelvin",
+  "wb_kelvin": 6300,
+  "white_balance_red": 0,
+  "white_balance_blue": 0,
+  "highlight": -1,
+  "shadow": 1,
+  "color": 0,
+  "sharpness": 0,
+  "high_iso_nr": 0,
+  "iso": -1,
+  "auto_iso1": {
+    "base": 640,
+    "maximum": 1600,
+    "min_shutter_denominator": 60
+  },
+  "grain_roughness": "weak",
+  "grain_size": "small",
+  "description": "Approximation: Unlabeled 'Adjustments -1'; CCE/FX Blue not listed."
+}

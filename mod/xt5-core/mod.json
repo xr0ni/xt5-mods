@@ -1,0 +1,15 @@
+{
+  "name": "xt5-core",
+  "description": "Development-only Fuji Xcape core for X-T5 4.31 SD cards: loads FUJIMOD/XCAPE.BIN into the kernel page-table arena and forwards the menu lookup to it",
+  "targets": [
+    "xt5-431"
+  ],
+  "architectures": [
+    "aarch64"
+  ],
+  "sources": [
+    "core.c"
+  ],
+  "allow_raw": true,
+  "flags": "-Os -mgeneral-regs-only"
+}

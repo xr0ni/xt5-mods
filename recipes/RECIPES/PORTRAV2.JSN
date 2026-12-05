@@ -1,0 +1,25 @@
+{
+  "protected": true,
+  "v": 1,
+  "name": "Portra v2",
+  "author": "Ritchie Roesch (Fuji X Weekly)",
+  "source_url": "https://fujixweekly.com/2021/04/18/fujifilm-x-trans-ii-film-simulation-recipe-portra-v2/",
+  "source_attribution": "Fuji X Weekly; X70 mapping",
+  "film_simulation": "Classic Chrome",
+  "dynamic_range": "dr200",
+  "white_balance": "daylight",
+  "white_balance_red": 4,
+  "white_balance_blue": -4,
+  "highlight": -1,
+  "shadow": -1,
+  "color": 2,
+  "sharpness": -1,
+  "high_iso_nr": -2,
+  "iso": -1,
+  "auto_iso1": {
+    "base": 200,
+    "maximum": 3200,
+    "min_shutter_denominator": 60
+  },
+  "description": "Typical exposure compensation +2/3 to +1"
+}

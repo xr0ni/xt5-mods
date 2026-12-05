@@ -1,0 +1,25 @@
+{
+  "protected": true,
+  "v": 1,
+  "name": "Cross Process",
+  "author": "Ritchie Roesch (Fuji X Weekly)",
+  "source_url": "https://fujixweekly.com/2020/07/20/fujifilm-xq1-x-trans-ii-film-simulation-recipe-cross-process/",
+  "source_attribution": "Fuji X Weekly; X70 mapping",
+  "film_simulation": "Provia",
+  "dynamic_range": "dr200",
+  "white_balance": "auto",
+  "white_balance_red": -3,
+  "white_balance_blue": -9,
+  "highlight": 2,
+  "shadow": 2,
+  "color": 2,
+  "sharpness": -1,
+  "high_iso_nr": -2,
+  "iso": -1,
+  "auto_iso1": {
+    "base": 200,
+    "maximum": 1600,
+    "min_shutter_denominator": 60
+  },
+  "description": "Typical exposure compensation +1/3"
+}

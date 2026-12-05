@@ -1,0 +1,7 @@
+{
+  "description": "Vector atlas lookup (aarch64 subset; no GL atlas upload)",
+  "architectures": ["aarch64"],
+  "sources": ["lookup.c"],
+  "libs": [],
+  "flags": "-std=gnu99"
+}

@@ -1,0 +1,154 @@
+/* HALATION on X-T5 stills (FujiMod lib/halation, vendored aarch64 path: halo_core/extract/setting):
+ * a warm/red glow bleeding from clipped highlights, at the preview-resize hook after LIGHT LEAKS and
+ * before FILM BORDERS. The library is built for this hardware: it extracts highlights at a reduced
+ * resolution (every other row once), pools a surround-weighted source, spreads an orange core and red
+ * halo in linear light, and composites only the lit tiles, so the cost follows the lit area, not the
+ * 40 MP frame.
+ *
+ * Memory: the plane is uncached, so the reduced-resolution workspace and the 68 KB tables live in the
+ * mod's BSS (the arena the core zero-maps). To bound that BSS on any aspect ratio, the cell is forced
+ * to the coarsest (reduction 64) and the glow's pixel size is preserved through config.scale; a plane
+ * that would still exceed MAX_CELLS is skipped (no glow, never an overflow). The cubic B-spline
+ * compositing hides the coarse cell grid.
+ *
+ * One row HALATION (items.c): OFF / SUBTLE / MEDIUM / STRONG / RED, each a (strength, color, size)
+ * preset. OFF (value 0) adds nothing and is skipped before any work. */
+#include <stdbool.h>
+#include <stdint.h>
+#include "x70_halation.h"
+#include "x70_halation_setting.h"
+#include "leaks.h"
+
+uint32_t fm_item_value(unsigned item);
+
+/* reduction 64: columns,rows each <= ceil(8192/64) = 128, so cells <= 128*128. */
+enum { REDUCTION = 64, MAX_COLUMNS = 128, MAX_CELLS = MAX_COLUMNS * MAX_COLUMNS };
+
+/* value 1..4 -> (strength, color, size). */
+static const struct { unsigned char strength, color, size; } presets[] = {
+    {X70_HALO_WEAK,   X70_HALO_WARM, X70_HALO_SIZE_REALISTIC},   /* SUBTLE */
+    {X70_HALO_MEDIUM, X70_HALO_WARM, X70_HALO_SIZE_MEDIUM},      /* MEDIUM */
+    {X70_HALO_STRONG, X70_HALO_WARM, X70_HALO_SIZE_LARGE},       /* STRONG */
+    {X70_HALO_STRONG, X70_HALO_RED,  X70_HALO_SIZE_MEDIUM},      /* RED */
+    {X70_HALO_MEDIUM, X70_HALO_NEUTRAL, X70_HALO_SIZE_LARGE},    /* MIST: soft, wide, white diffusion glow */
+    {X70_HALO_STRONG, X70_HALO_NEUTRAL, X70_HALO_SIZE_LARGE},    /* MIST STRONG */
+};
+
+static struct x70_halo_tables tables;            /* ~68 KB; built once per preset */
+static unsigned short plane0[MAX_CELLS], plane1[MAX_CELLS], plane2[MAX_CELLS], plane3[MAX_CELLS];
+static unsigned int columns_row[MAX_COLUMNS], accumulators[2 * MAX_COLUMNS];
+static const struct x70_halo_workspace workspace = {
+    {plane0, plane1, plane2, plane3}, MAX_CELLS, columns_row, MAX_COLUMNS,
+};
+static unsigned built_preset;                    /* value the tables were built for, 0 none */
+
+uint32_t fm_halo_status;                          /* last shot: 0 drawn, 1 off, 2 geometry, 3 prepare, 4 too big, 5 process */
+uint32_t fm_halo_cells, fm_halo_lit;              /* for DIAG.TXT */
+
+static uint64_t timer_now(void)
+{
+    uint64_t t;
+    __asm__ volatile("isb; mrs %0, cntvct_el0" : "=r"(t));
+    return t;
+}
+uint32_t fm_halo_ticks;                           /* process ticks (cntvct), for DIAG timing */
+
+/* The library extracts highlights by reading every other row of the whole plane. The plane is
+ * uncached, so that full-frame read is seconds on the camera (xcape8: a shot never saved). The glow
+ * only needs a coarse highlight map, so this samples a GRID per cell (SAMPLES x SAMPLES words) instead,
+ * ~1/32 of the reads, and fills plane[0]/plane[1] with the same averages the library's extract writes
+ * (excess*256/n and linear*256/n). The per-pixel math (chroma-weighted excess, extract table) matches
+ * x70_halo_extract exactly. plane[2]/plane[3] are left for the mask stage. */
+enum { SAMPLES = 8 };
+
+static void extract_sparse(const struct x70_halo_raster *raster, const struct x70_halo_tables *t,
+                           const struct x70_halo_workspace *w, unsigned mw, unsigned mh)
+{
+    unsigned r = t->config.reduction;
+    for (unsigned by = 0; by < mh; ++by) {
+        unsigned y0 = by * r, y1 = y0 + r > raster->height ? raster->height : y0 + r;
+        unsigned dy = (y1 - y0) / SAMPLES ? (y1 - y0) / SAMPLES : 1;
+        for (unsigned bx = 0; bx < mw; ++bx) {
+            unsigned x0 = bx * r, x1 = x0 + r > raster->width ? raster->width : x0 + r;
+            unsigned words = (x1 - x0) / 2, dx = words / SAMPLES ? words / SAMPLES : 1;
+            unsigned sum_e = 0, sum_b = 0, n = 0;
+            for (unsigned y = y0; y < y1; y += dy) {
+                const unsigned *row = (const unsigned *)(raster->data + (uintptr_t)y * raster->stride);
+                for (unsigned wx = 0; wx < words; wx += dx) {
+                    unsigned pixel = row[(x0 >> 1) + wx];
+                    unsigned cb = (pixel >> 16) & 255, cr = pixel >> 24;
+                    unsigned a = cb > 128 ? cb - 128 : 128 - cb, b = cr > 128 ? cr - 128 : 128 - cr;
+                    unsigned weight = 256 - 2 * (a > b ? a : b);
+                    if (weight < 64)
+                        weight = 64;
+                    unsigned v0 = t->extract[pixel & 255], v1 = t->extract[(pixel >> 8) & 255];
+                    sum_e += ((v0 >> 16) * weight >> 8) + ((v1 >> 16) * weight >> 8);
+                    sum_b += (v0 & 0xffff) + (v1 & 0xffff);
+                    n += 2;
+                }
+            }
+            unsigned at = by * mw + bx;
+            w->plane[0][at] = n ? (unsigned short)((sum_e << 8) / n) : 0;
+            w->plane[1][at] = n ? (unsigned short)((sum_b << 8) / n) : 0;
+        }
+    }
+}
+
+int x70_halo_mask(const struct x70_halo_raster *, const struct x70_halo_tables *,
+                  const struct x70_halo_workspace *);
+int x70_halo_composite(const struct x70_halo_raster *, const struct x70_halo_tables *,
+                       const struct x70_halo_workspace *, unsigned first, unsigned count);
+
+void fm_halation_apply(const void *descriptor)
+{
+    unsigned value = fm_item_value(FM_ITEM_HALO);
+    fm_halo_status = 1;
+    if (!value || value > sizeof presets / sizeof presets[0])
+        return;
+    const volatile uint32_t *d = descriptor;
+    unsigned char *data = (unsigned char *)(uintptr_t)(d[2] | (uint64_t)d[3] << 32);
+    uint32_t pitch = d[8], bytes = d[9], height = d[10];
+    fm_halo_status = 2;
+    if (!data || ((uintptr_t)data & 7) || (pitch & 7) || (bytes & 7) || pitch < bytes || height < 64 || bytes / 2 > 8192)
+        return;
+
+    if (built_preset != value) {
+        struct x70_halo_config config;
+        const typeof(presets[0]) *p = &presets[value - 1];
+        fm_halo_status = 3;
+        if (x70_halo_setting_config(p->strength, p->color, p->size, bytes / 2, &config))
+            return;
+        /* Coarsest cell, same glow in pixels: scale compensates for the larger cell. */
+        unsigned r0 = config.reduction ? config.reduction : REDUCTION;
+        unsigned s0 = config.scale ? config.scale : 256;
+        unsigned scale = s0 * r0 / REDUCTION;
+        config.reduction = REDUCTION;
+        config.scale = scale < 64 ? 64 : scale > 512 ? 512 : scale;
+        config.gain = config.gain * 5 / 4;           /* every preset 25% stronger (header max 1024) */
+        if (config.gain > 1024)
+            config.gain = 1024;
+        if (x70_halo_prepare(&config, &tables))
+            return;
+        built_preset = value;
+    }
+
+    const struct x70_halo_raster raster = {data, bytes / 2, height, pitch};
+    unsigned columns, rows;
+    fm_halo_status = 4;
+    if (x70_halo_cells(&raster, &tables, &columns, &rows) || columns > MAX_COLUMNS || (uint64_t)columns * rows > MAX_CELLS)
+        return;
+    fm_halo_cells = columns * rows;
+
+    (void)accumulators;
+    uint64_t t0 = timer_now();
+    fm_halo_status = 5;
+    extract_sparse(&raster, &tables, &workspace, columns, rows);   /* cheap highlight map, not a full-frame read */
+    int lit = x70_halo_mask(&raster, &tables, &workspace);
+    if (lit > 0)                                                   /* HALATION runs before LIGHT LEAKS, so */
+        lit = x70_halo_composite(&raster, &tables, &workspace, 0, rows + 1);   /* leaks no longer brightens the whole frame into it */
+    fm_halo_ticks = (uint32_t)(timer_now() - t0);
+    if (lit < 0)
+        return;
+    fm_halo_lit = (uint32_t)lit;
+    fm_halo_status = 0;
+}

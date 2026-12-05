@@ -1,0 +1,29 @@
+{
+  "protected": true,
+  "v": 1,
+  "name": "Classic Cuban Neg",
+  "author": "Osan Bilgi (@osanbilgi)",
+  "source_url": "https://filmsimrecipes.com/project/classic-cuban-neg/",
+  "source_attribution": "Filmsim Recipes; X70 mapping",
+  "film_simulation": "Classic Negative",
+  "dynamic_range": "dr400",
+  "white_balance": "auto",
+  "white_balance_red": 4,
+  "white_balance_blue": -5,
+  "highlight": -2,
+  "shadow": 1,
+  "color": 2,
+  "sharpness": -2,
+  "high_iso_nr": -2,
+  "iso": -1,
+  "auto_iso1": {
+    "base": 500,
+    "maximum": 6400,
+    "min_shutter_denominator": 60
+  },
+  "grain_roughness": "strong",
+  "grain_size": "large",
+  "color_chrome_effect": "strong",
+  "color_chrome_fx_blue": "strong",
+  "description": "Approximation: COLOR +4 -> +2 (2 steps off); Sharpness -4 -> -2; NR -4 -> luma off."
+}

@@ -1,0 +1,25 @@
+{
+  "protected": true,
+  "v": 1,
+  "name": "Summer Negative",
+  "author": "Jamie Chance",
+  "source_url": "https://filmsimrecipes.com/project/summer-negative/",
+  "source_attribution": "Filmsim Recipes; X70 mapping",
+  "film_simulation": "Classic Negative",
+  "dynamic_range": "dr200",
+  "white_balance": "auto",
+  "white_balance_red": 2,
+  "white_balance_blue": -4,
+  "highlight": -2,
+  "shadow": 2,
+  "color": 2,
+  "sharpness": -2,
+  "high_iso_nr": 0,
+  "iso": -1,
+  "auto_iso1": {
+    "base": 200,
+    "maximum": 1600,
+    "min_shutter_denominator": 60
+  },
+  "description": "Approximation: Highlight -1.5 -> -2; Shadow +3 -> +2. Grain/CC not listed."
+}

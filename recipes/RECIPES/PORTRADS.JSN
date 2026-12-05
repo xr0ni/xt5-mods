@@ -1,0 +1,26 @@
+{
+  "protected": true,
+  "v": 1,
+  "name": "Kodak Portra do Sol",
+  "author": "Gilson Teixeira (@the_hyper)",
+  "source_url": "https://filmsimrecipes.com/project/kodak-portra-do-sol/",
+  "source_attribution": "Filmsim Recipes; X70 mapping",
+  "film_simulation": "Classic Chrome",
+  "dynamic_range": "dr400",
+  "white_balance": "auto",
+  "white_balance_red": 2,
+  "white_balance_blue": -6,
+  "highlight": -2,
+  "shadow": 2,
+  "color": -2,
+  "sharpness": -2,
+  "high_iso_nr": -1,
+  "iso": -1,
+  "auto_iso1": {
+    "base": 640,
+    "maximum": 1600,
+    "min_shutter_denominator": 60
+  },
+  "color_chrome_effect": "strong",
+  "description": "Approximation: Shadow +3 -> +2; Sharpness -4 -> -2; NR -1 stock."
+}

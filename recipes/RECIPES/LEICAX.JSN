@@ -1,0 +1,37 @@
+{
+  "protected": true,
+  "v": 1,
+  "name": "LEICA X",
+  "author": "jal-co / Carl Cruz",
+  "source_url": "https://github.com/jal-co/jalco-fuji-recipes/blob/main/recipes/leica-x.md",
+  "source_attribution": "Leica X (X100VI), jal-co / Carl Cruz; X70 approximation",
+  "description": "Leica X look with COLOR CHROME and FX BLUE STRONG",
+  "film_simulation": "213LEICA.JSN",
+  "white_balance": "auto",
+  "white_balance_red": 1,
+  "white_balance_blue": -2,
+  "dynamic_range": "dr_auto",
+  "highlight": -1,
+  "shadow": 0,
+  "color": 2,
+  "sharpness": 0,
+  "high_iso_nr": -2,
+  "iso": -1,
+  "auto_iso1": {
+    "base": 200,
+    "maximum": 3200,
+    "min_shutter_denominator": 60
+  },
+  "stock_choices": {"values": [{"setting": "noise_reduction", "value": "luma_off"}]},
+  "color_chrome_effect": "strong",
+  "color_chrome_fx_blue": "strong",
+  "grain_roughness": "off",
+  "clarity": 0,
+  "overrides": {
+    "xprocessor4": {
+      "film_simulation": "Classic Chrome",
+      "color": 4,
+      "high_iso_nr": -4
+    }
+  }
+}

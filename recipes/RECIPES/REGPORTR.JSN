@@ -1,0 +1,37 @@
+{
+  "protected": true,
+  "v": 1,
+  "name": "Reggie's Portra",
+  "author": "Reggie Ballesteros (Reggie B); posted by Ritchie Roesch",
+  "source_url": "https://fujixweekly.com/2022/06/11/fujifilm-x-trans-iv-film-simulation-recipe-reggies-portra/",
+  "source_attribution": "Fuji X Weekly; X70 mapping",
+  "film_simulation": "Classic Chrome",
+  "dynamic_range": "dr_auto",
+  "white_balance": "auto",
+  "white_balance_red": 2,
+  "white_balance_blue": -4,
+  "highlight": -1,
+  "shadow": -1,
+  "color": 2,
+  "sharpness": -2,
+  "high_iso_nr": -2,
+  "stock_choices": {
+    "values": [
+      {
+        "setting": "noise_reduction",
+        "value": "luma_off"
+      }
+    ]
+  },
+  "iso": -1,
+  "auto_iso1": {
+    "base": 200,
+    "maximum": 6400,
+    "min_shutter_denominator": 60
+  },
+  "grain_roughness": "weak",
+  "grain_size": "small",
+  "color_chrome_effect": "strong",
+  "color_chrome_fx_blue": "weak",
+  "description": "Approximation: NR -4 -> LUMA NR OFF (approx). Original X-Trans IV post; the later X100VI filmsimrecipes variant (H-1 S+2 C-2) is in candidates/duplicates."
+}

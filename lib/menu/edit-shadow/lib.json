@@ -1,0 +1,7 @@
+{
+  "description": "XP5 menu edits through shadow copies: the path from a root to an edited page is copied into mod RAM and the stock tree is left untouched.",
+  "architectures": ["aarch64"],
+  "sources": ["shadow.c", "page.c", "choices.c"],
+  "flags": "-mgeneral-regs-only",
+  "libs": ["menu/xp5-tree"]
+}

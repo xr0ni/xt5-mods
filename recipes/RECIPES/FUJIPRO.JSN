@@ -1,0 +1,36 @@
+{
+  "protected": true,
+  "v": 1,
+  "name": "Fujicolor Pro (X-Trans III)",
+  "author": "Ritchie Roesch (Fuji X Weekly)",
+  "source_url": "https://fujixweekly.com/2023/05/08/fujicolor-pro-fujifilm-x-trans-iii-x-t3-x-t30-film-simulation-recipe/",
+  "source_attribution": "Fuji X Weekly; X70 mapping",
+  "film_simulation": "Pro Neg. Std",
+  "dynamic_range": "dr400",
+  "white_balance": "kelvin",
+  "wb_kelvin": 5900,
+  "white_balance_red": -2,
+  "white_balance_blue": 0,
+  "highlight": -2,
+  "shadow": 2,
+  "color": -2,
+  "sharpness": -2,
+  "high_iso_nr": -2,
+  "stock_choices": {
+    "values": [
+      {
+        "setting": "noise_reduction",
+        "value": "luma_off"
+      }
+    ]
+  },
+  "iso": -1,
+  "auto_iso1": {
+    "base": 200,
+    "maximum": 6400,
+    "min_shutter_denominator": 60
+  },
+  "grain_roughness": "strong",
+  "grain_size": "small",
+  "description": "Approximation: Shadow +3 -> +2; NR -4 -> LUMA NR OFF (approx). Grain size not specified."
+}

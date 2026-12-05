@@ -1,0 +1,7 @@
+{
+  "description": "libc headers only (memcpy/memmove from mem.c, memset from the firmware ledger, memcmp from mem.c)",
+  "architectures": ["aarch64"],
+  "sources": [],
+  "libs": [],
+  "flags": "-Os"
+}

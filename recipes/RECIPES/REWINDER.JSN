@@ -1,0 +1,36 @@
+{
+  "protected": true,
+  "v": 1,
+  "name": "The Rewinder",
+  "author": "Nathalie Boucry (Fujifilm FS RECIPE)",
+  "source_url": "https://www.fujifilm-x.com/en-us/stories/classic-neg-fs-recipe-x-nathalie-boucry",
+  "source_attribution": "Fujifilm; X70 mapping",
+  "film_simulation": "Classic Negative",
+  "dynamic_range": "dr400",
+  "white_balance": "auto",
+  "white_balance_red": 1,
+  "white_balance_blue": -5,
+  "highlight": 1,
+  "shadow": -2,
+  "color": -1,
+  "sharpness": -2,
+  "high_iso_nr": -2,
+  "stock_choices": {
+    "values": [
+      {
+        "setting": "noise_reduction",
+        "value": "luma_off"
+      }
+    ]
+  },
+  "iso": -1,
+  "auto_iso1": {
+    "base": 200,
+    "maximum": 1600,
+    "min_shutter_denominator": 60
+  },
+  "grain_roughness": "weak",
+  "grain_size": "small",
+  "color_chrome_effect": "strong",
+  "description": "Approximation: Clarity -2 not available (no equivalent; soft/hazy mid-contrast is lost); Highlight +0.5 -> +1, Shadow -1.5 -> -2 (half steps; exact once half-steps land); NR -4 -> luma off. Everything else exact. Becomes B/near-exact once half-steps land; Clarity stays missing."
+}

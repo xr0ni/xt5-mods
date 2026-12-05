@@ -1,0 +1,24 @@
+{
+  "protected": true,
+  "v": 1,
+  "name": "Kodak Portra 160",
+  "author": "Piotr Skrzypek / Ritchie Roesch",
+  "source_url": "https://fujixweekly.com/2020/03/29/not-my-fujifilm-x-t1-x-trans-ii-kodak-portra-160-film-simulation-recipe/",
+  "source_attribution": "Fuji X Weekly; X70 mapping; original recipe by Piotr Skrzypek",
+  "film_simulation": "Classic Chrome",
+  "dynamic_range": "dr_auto",
+  "white_balance": "daylight",
+  "white_balance_red": 3,
+  "white_balance_blue": -4,
+  "highlight": -2,
+  "shadow": -2,
+  "color": 1,
+  "sharpness": -2,
+  "high_iso_nr": -2,
+  "iso": -1,
+  "auto_iso1": {
+    "base": 200,
+    "maximum": 3200,
+    "min_shutter_denominator": 60
+  }
+}

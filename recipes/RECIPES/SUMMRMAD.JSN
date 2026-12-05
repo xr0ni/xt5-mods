@@ -1,0 +1,29 @@
+{
+  "protected": true,
+  "v": 1,
+  "name": "Summer Made",
+  "author": "Grischa (@gr.scha)",
+  "source_url": "https://filmsimrecipes.com/project/summer-made/",
+  "source_attribution": "Filmsim Recipes; X70 mapping",
+  "film_simulation": "Classic Chrome",
+  "dynamic_range": "dr_auto",
+  "white_balance": "auto",
+  "white_balance_red": 5,
+  "white_balance_blue": -6,
+  "highlight": 1,
+  "shadow": 2,
+  "color": 0,
+  "sharpness": -2,
+  "high_iso_nr": 0,
+  "iso": -1,
+  "auto_iso1": {
+    "base": 200,
+    "maximum": 1600,
+    "min_shutter_denominator": 60
+  },
+  "grain_roughness": "weak",
+  "grain_size": "small",
+  "color_chrome_effect": "strong",
+  "color_chrome_fx_blue": "strong",
+  "description": "Approximation: Shadow +4 -> +2 (2 steps off); Sharpness -4 -> -2; unlabeled 'Adjustments -2' (maybe Clarity)."
+}

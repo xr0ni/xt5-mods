@@ -1,0 +1,96 @@
+/* Read-only still-path probe (notes/xt5-still-plane-hook.md). Two hooks record their arguments and
+ * the first 48 bytes of the plane descriptor per call into a ring, then call stock with all eight
+ * argument registers unchanged; menu.c writes new entries to FUJIMOD\DIAG.TXT at the next MENU
+ * open. No pixel is read and nothing is written from the capture path.
+ *   B: still_step_preview_resize's first BL to still_plane_resize (main plane -> large preview);
+ *      the still effects run here (leaks.c), so the primary, its preview and its thumbnail show them.
+ *   A: still_compress's BL to still_jpeg_encode_start (each JPEG component; primary = 0/0).
+ *   J: after A's stock call returns, the encoder's source descriptor and request (record_jpeg). */
+#include <stdint.h>
+#include "x70mod.h"
+#include "still_probe.h"
+#include "leaks.h"
+#include "xpan.h"
+
+typedef uint64_t (*stock8)(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);
+extern int still_step_preview_resize(void *shot);
+extern int still_plane_resize(void *shot, const void *source, void *destination, void *arg3);
+extern int still_compress(void *shot, int step);
+extern int still_jpeg_encode_start(void *shot, const unsigned *component, const void *plane, ...);
+
+struct fm_still_record fm_still_ring[FM_STILL_RING];
+volatile uint32_t fm_still_count;
+
+static void record(char site, uint32_t component, uint32_t index, const void *descriptor)
+{
+    uint32_t n = fm_still_count;
+    struct fm_still_record *r = &fm_still_ring[n % FM_STILL_RING];
+    r->sequence = n + 1;
+    r->site = (uint32_t)site;
+    r->component = component;
+    r->index = index;
+    const volatile uint32_t *d = descriptor;
+    for (unsigned i = 0; i < FM_STILL_WORDS; ++i)
+        r->words[i] = d ? d[i] : 0;
+    fm_still_count = n + 1;
+}
+
+/* Aspect-crop P0 (read-only): after stock's encode, what the encoder was given. still_jpeg_encode_start
+ * fills the static JPEG source descriptor 0x38ab288 (+8 width px, +0xc row padding px, +0x10 height,
+ * +0x18 source address; +0/+4 zero) and uses the default request 0x3d985c0 (still_compress passes no
+ * request). Both are plain APP_B data that stock CPU code reads and writes. */
+#define JPEG_SOURCE ((const volatile uint32_t *)0x038ab288ul)
+#define JPEG_REQUEST ((const volatile uint32_t *)0x03d985c0ul)
+
+static void record_jpeg(uint32_t component, uint32_t index)
+{
+    uint32_t n = fm_still_count;
+    struct fm_still_record *r = &fm_still_ring[n % FM_STILL_RING];
+    static const uint8_t source_words[9] = {0, 1, 2, 3, 4, 5, 6, 7, 18};   /* +0..+0x1c, +0x48 */
+    r->sequence = n + 1;
+    r->site = 'J';
+    r->component = component;
+    r->index = index;
+    for (unsigned k = 0; k < 9; ++k)
+        r->words[k] = JPEG_SOURCE[source_words[k]];
+    r->words[9] = JPEG_REQUEST[0];                 /* +0x00 lo: output address (INFERRED) */
+    r->words[10] = JPEG_REQUEST[1];                /* +0x04 hi */
+    r->words[11] = JPEG_REQUEST[4];                /* +0x10: output size (INFERRED) */
+    fm_still_count = n + 1;
+}
+
+uint64_t fm_still_probe_resize(uint64_t x0, uint64_t x1, uint64_t x2, uint64_t x3,
+                               uint64_t x4, uint64_t x5, uint64_t x6, uint64_t x7)
+{
+    record('B', 0, 0, (const void *)x1);
+    fm_jpeg_apply();                           /* jpeg.c: JPEG MAX, before the encodes */
+    fm_halation_apply((const void *)x1);       /* halo.c: HALATION on the clean frame, before leaks */
+    fm_leaks_apply((const void *)x1);          /* leaks.c: LIGHT LEAKS */
+    const void *picture = fm_xpan_picture_plane((const void *)x1);   /* tone.c: TONE on the composed picture */
+    if (!fm_grain_tone_merged((const void *)x1, picture)) {     /* GRAIN+TONE in one read pass when both on; */
+        fm_grain_apply((const void *)x1);                       /* else the separate passes (either may be off) */
+        fm_tone_apply(picture);
+    }
+    fm_matte_apply((const void *)x1);          /* matte.c: MATTE scales the picture inside its border */
+    const void *framed = fm_xpan_band_plane((const void *)x1);   /* xpan.c: the saved window (crop/matte) */
+    fm_borders_apply(framed);                  /* borders.c: FILM BORDERS */
+    fm_stamp_apply(framed);                    /* datestamp.c: DATE STAMP, last */
+    return ((stock8)(uintptr_t)&still_plane_resize)(x0, x1, x2, x3, x4, x5, x6, x7);
+}
+X70_HOOK_CALL(still_step_preview_resize, still_plane_resize, 1, fm_still_probe_resize);
+
+uint64_t fm_still_probe_encode(uint64_t x0, uint64_t x1, uint64_t x2, uint64_t x3,
+                               uint64_t x4, uint64_t x5, uint64_t x6, uint64_t x7)
+{
+    const volatile uint32_t *component = (const volatile uint32_t *)x1;
+    uint32_t c = component ? component[0] : ~0u, i = component ? component[1] : ~0u;
+    /* xpan.c: the primary of a stock 3:2 still may get a cropped descriptor copy; its thumbnail and
+     * preview canvases get black rows outside the band. The record shows what stock is given. */
+    uint64_t plane = (uint64_t)(uintptr_t)fm_xpan_before((const void *)x0, c, i, (const void *)x2);
+    record('A', c, i, (const void *)plane);
+    uint64_t result = ((stock8)(uintptr_t)&still_jpeg_encode_start)(x0, x1, plane, x3, x4, x5, x6, x7);
+    fm_xpan_after();
+    record_jpeg(c, i);
+    return result;
+}
+X70_HOOK_CALL(still_compress, still_jpeg_encode_start, 1, fm_still_probe_encode);

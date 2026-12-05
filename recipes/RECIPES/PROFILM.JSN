@@ -1,0 +1,25 @@
+{
+  "protected": true,
+  "v": 1,
+  "name": "Pro Film",
+  "author": "Ritchie Roesch (Fuji X Weekly)",
+  "source_url": "https://fujixweekly.com/2023/08/08/pro-film-fujifilm-x70-x-trans-ii-film-simulation-recipe/",
+  "source_attribution": "Fuji X Weekly; X70 mapping",
+  "film_simulation": "Pro Neg. Hi",
+  "dynamic_range": "dr200",
+  "white_balance": "underwater",
+  "white_balance_red": 0,
+  "white_balance_blue": -2,
+  "highlight": -1,
+  "shadow": -2,
+  "color": 2,
+  "sharpness": -1,
+  "high_iso_nr": -2,
+  "iso": -1,
+  "auto_iso1": {
+    "base": 200,
+    "maximum": 3200,
+    "min_shutter_denominator": 60
+  },
+  "description": "Typical exposure compensation -1/3 to +1/3"
+}

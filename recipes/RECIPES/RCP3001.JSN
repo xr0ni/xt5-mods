@@ -1,0 +1,27 @@
+{
+  "protected": true,
+  "v": 1,
+  "name": "3001",
+  "author": "Shadi Mahayni (@shadi.3001)",
+  "source_url": "https://filmsimrecipes.com/project/3001/",
+  "source_attribution": "Filmsim Recipes; X70 mapping",
+  "film_simulation": "Classic Chrome",
+  "dynamic_range": "dr400",
+  "white_balance": "daylight",
+  "white_balance_red": 0,
+  "white_balance_blue": 0,
+  "highlight": 1,
+  "shadow": 2,
+  "color": -2,
+  "sharpness": 0,
+  "high_iso_nr": 0,
+  "iso": -1,
+  "auto_iso1": {
+    "base": 640,
+    "maximum": 1600,
+    "min_shutter_denominator": 60
+  },
+  "color_chrome_effect": "strong",
+  "color_chrome_fx_blue": "weak",
+  "description": "Approximation: Highlight +0.5 -> +1; Shadow +3 -> +2. Unlabeled 'Adjustments -1.5'; verify."
+}

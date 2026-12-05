@@ -1,0 +1,7 @@
+{
+  "description": "Focal UI app layer: builds layer trees and rasterizes them with the Focal software renderer; exposes an FP-free entry so the mod's -mgeneral-regs-only hook code can drive it",
+  "architectures": ["aarch64"],
+  "sources": ["ui.c", "glyph_stub.c"],
+  "libs": ["focal/software-renderer"],
+  "flags": "-Os -std=gnu99"
+}

@@ -1,0 +1,38 @@
+{
+  "protected": true,
+  "v": 1,
+  "name": "Kodak Portra 800 (X100V)",
+  "author": "Ritchie Roesch (Fuji X Weekly)",
+  "source_url": "https://fujixweekly.com/2020/11/03/fujifilm-x100v-film-simulation-recipe-kodak-portra-800/",
+  "source_attribution": "Fuji X Weekly; X70 mapping",
+  "film_simulation": "Classic Chrome",
+  "dynamic_range": "dr400",
+  "white_balance": "kelvin",
+  "wb_kelvin": 5300,
+  "white_balance_red": 1,
+  "white_balance_blue": -5,
+  "highlight": 1,
+  "shadow": 0,
+  "color": 2,
+  "sharpness": -2,
+  "high_iso_nr": -2,
+  "stock_choices": {
+    "values": [
+      {
+        "setting": "noise_reduction",
+        "value": "luma_off"
+      }
+    ]
+  },
+  "iso": -1,
+  "auto_iso1": {
+    "base": 200,
+    "maximum": 6400,
+    "min_shutter_denominator": 60
+  },
+  "grain_roughness": "strong",
+  "grain_size": "large",
+  "color_chrome_effect": "strong",
+  "color_chrome_fx_blue": "weak",
+  "description": "Approximation: COLOR +3 -> +2; CLARITY -4 unavailable. Kelvin 5200 -> 5300."
+}

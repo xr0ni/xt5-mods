@@ -1,0 +1,7 @@
+{
+  "description": "The compositor's layer tree: properties, display lists, damage, hit testing",
+  "architectures": ["aarch64"],
+  "sources": ["layer_tree.c"],
+  "libs": ["focal/display-list"],
+  "flags": "-O3 -std=gnu99"
+}

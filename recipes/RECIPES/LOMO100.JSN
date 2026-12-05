@@ -1,0 +1,25 @@
+{
+  "protected": true,
+  "v": 1,
+  "name": "Lomography Color 100",
+  "author": "Ritchie Roesch (Fuji X Weekly)",
+  "source_url": "https://fujixweekly.com/2020/07/22/fujifilm-xq1-x-trans-ii-film-simulation-recipe-lomography-color-100/",
+  "source_attribution": "Fuji X Weekly; X70 mapping",
+  "film_simulation": "Velvia",
+  "dynamic_range": "dr400",
+  "white_balance": "shade",
+  "white_balance_red": -3,
+  "white_balance_blue": 7,
+  "highlight": 2,
+  "shadow": 0,
+  "color": -2,
+  "sharpness": 0,
+  "high_iso_nr": -2,
+  "iso": -1,
+  "auto_iso1": {
+    "base": 200,
+    "maximum": 1600,
+    "min_shutter_denominator": 60
+  },
+  "description": "Typical exposure compensation 0 to +1/3"
+}

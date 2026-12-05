@@ -1,0 +1,25 @@
+{
+  "protected": true,
+  "v": 1,
+  "name": "Classic Kodak Color",
+  "author": "Ritchie Roesch (Fuji X Weekly)",
+  "source_url": "https://fujixweekly.com/2022/09/28/fujifilm-x70-x-trans-ii-film-simulation-recipe-classic-kodak-chrome/",
+  "source_attribution": "Fuji X Weekly; X70 mapping",
+  "film_simulation": "Classic Chrome",
+  "dynamic_range": "dr200",
+  "white_balance": "auto",
+  "white_balance_red": 2,
+  "white_balance_blue": -2,
+  "highlight": -1,
+  "shadow": 0,
+  "color": 1,
+  "sharpness": 0,
+  "high_iso_nr": -2,
+  "iso": -1,
+  "auto_iso1": {
+    "base": 200,
+    "maximum": 3200,
+    "min_shutter_denominator": 60
+  },
+  "description": "Typical exposure compensation 0 to +2/3"
+}

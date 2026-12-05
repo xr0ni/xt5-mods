@@ -1,0 +1,26 @@
+{
+  "protected": true,
+  "v": 1,
+  "name": "Astia (Fuji X Weekly)",
+  "author": "Ritchie Roesch (Fuji X Weekly)",
+  "source_url": "https://fujixweekly.com/2020/08/22/fujifilm-x-trans-ii-film-simulation-recipe-astia/",
+  "source_attribution": "Fuji X Weekly; X70 mapping",
+  "film_simulation": "Astia",
+  "dynamic_range": "dr400",
+  "white_balance": "kelvin",
+  "wb_kelvin": 2650,
+  "white_balance_red": 8,
+  "white_balance_blue": -8,
+  "highlight": -2,
+  "shadow": 0,
+  "color": -2,
+  "sharpness": -1,
+  "high_iso_nr": -2,
+  "iso": -1,
+  "auto_iso1": {
+    "base": 200,
+    "maximum": 1600,
+    "min_shutter_denominator": 60
+  },
+  "description": "Typical exposure compensation +1/3 to +1"
+}

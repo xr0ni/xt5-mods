@@ -1,0 +1,12 @@
+# Build output and anything firmware-derived in binary form stays out of this repository.
+build/
+out/
+output_*/
+*.bin
+*.elf
+*.o
+*.dis
+*.sym
+*.lf.S
+__pycache__/
+*.DAT

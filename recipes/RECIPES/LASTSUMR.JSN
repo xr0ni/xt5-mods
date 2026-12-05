@@ -1,0 +1,29 @@
+{
+  "protected": true,
+  "v": 1,
+  "name": "Last Summer Roll",
+  "author": "DE LUCA EMANUELE (@emadeluca89)",
+  "source_url": "https://filmsimrecipes.com/project/last-summer-roll/",
+  "source_attribution": "Filmsim Recipes; X70 mapping",
+  "film_simulation": "Classic Negative",
+  "dynamic_range": "dr400",
+  "white_balance": "auto",
+  "white_balance_red": 3,
+  "white_balance_blue": -5,
+  "highlight": 1,
+  "shadow": 2,
+  "color": 0,
+  "sharpness": -2,
+  "high_iso_nr": 0,
+  "iso": -1,
+  "auto_iso1": {
+    "base": 640,
+    "maximum": 1600,
+    "min_shutter_denominator": 60
+  },
+  "grain_roughness": "weak",
+  "grain_size": "small",
+  "color_chrome_effect": "strong",
+  "color_chrome_fx_blue": "weak",
+  "description": "Approximation: Shadow +4 -> +2 (2 off); Highlight +0.5 -> +1; Sharpness; Smooth Skin dropped."
+}
