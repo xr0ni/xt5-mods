@@ -130,9 +130,16 @@ bool fm_card_skip(unsigned job)
     return true;
 }
 
+/* Stock UI words (symbols.tsv 0x25f4f18): current mode (3 REC, 4 PLAY) and the pending request (0 = none). */
+#define UI_MODE_NOW  (*(const volatile uint32_t *)0x025f4f18u)
+#define UI_PENDING   (*(const volatile uint32_t *)0x025f4f24u)
+enum { UI_PLAY = 4 };
+
 void fm_card_flush(void)
 {
-    if (!L.deferred || fm_card_busy())
+    /* Not in playback (it reads photos off the card as you browse) and not mid screen change: the postponed
+     * writes wait for the next key in shooting mode or the menu. */
+    if (!L.deferred || fm_card_busy() || UI_MODE_NOW == UI_PLAY || UI_PENDING)
         return;
     for (unsigned job = 1; job < 32; ++job) {
         uint32_t bit = 1u << job;

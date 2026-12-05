@@ -696,6 +696,7 @@ void fm_camfont_capture(void);   /* menu.c */
  * 2026-12-05: MODS opened ~6 s after a multi-effect still, the forced MENU/BACK ran, then MENU and playback
  * stayed locked with the card lamp orange, and `pending` read 4 (stuck) with our BACK (30) in the op slot. */
 #define UI_MODE    ((const volatile uint32_t *)0x025f4f18u)
+enum { UI_REC = 3 };
 #define UI_PENDING ((const volatile uint32_t *)0x025f4f24u)
 static void stock_op(volatile uint32_t *ev, unsigned code, unsigned op)
 {
@@ -724,6 +725,8 @@ void fm_input_hook(void)
     fm_card_flush();                          /* postponed settings/LUT card work, once the still is saved */
 
     if (!fm_xcape_on) {
+        if (code == XC_OPEN_CODE && phase == 0 && *UI_MODE != UI_REC)
+            return;                           /* playback etc.: the push is stock's (MODS is a live-view menu) */
         if (code == XC_OPEN_CODE && phase == 0) {
             /* Never force the stock MENU while the camera is busy with a still (processing, or writing it in
              * the quiet window after) or has a UI request pending: that left the camera locked (above). The

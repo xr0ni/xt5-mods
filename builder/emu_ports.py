@@ -649,6 +649,15 @@ def trace_check(uc, call, sym, fs_opens):
     assert fs_opens() == before and u32('deferred') == 1 << 2, 'flushed while still busy'
     put32('still_depth', 0)
     assert call(sym['fm_card_busy'][0]) & 0xFF == 0
+    try:                                            # stock UI words: ui_mode 0x25F4F18, pending 0x25F4F24
+        uc.mem_map(0x25F4000, 0x1000)
+    except UcError:
+        pass
+    for mode, pending, why in ((4, 0, 'in playback'), (3, 4, 'with a screen change pending')):
+        uc.mem_write(0x25F4F18, struct.pack('<I', mode)); uc.mem_write(0x25F4F24, struct.pack('<I', pending))
+        call(sym['fm_card_flush'][0])
+        assert fs_opens() == before and u32('deferred') == 1 << 2, 'postponed save written ' + why
+    uc.mem_write(0x25F4F18, struct.pack('<I', 3)); uc.mem_write(0x25F4F24, struct.pack('<I', 0))
     call(sym['fm_card_flush'][0])
     assert fs_opens() > before, 'postponed ratio save never written'
     assert u32('deferred') == 0

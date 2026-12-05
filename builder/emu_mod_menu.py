@@ -658,6 +658,10 @@ def xcape_check(uc, call, sym):
         uc.mem_write(trace + emu_ports.fmtrace.OFFSET['still_depth'], struct.pack('<I', 1))   # still in progress
         assert key(0x44) == 0 and r32('fm_xcape_on') == 0, 'MODS opened during a still'
         emu_ports.card_quiet(uc, sym)
+    uc.mem_write(0x25F4F18, struct.pack('<I', 4))                           # PLAY: the push is stock's
+    ev = key(0x44)
+    assert ev == 0x44 and r32('fm_xcape_on') == 0, ('MODS must not open in playback, push passed to stock', ev)
+    uc.mem_write(0x25F4F18, struct.pack('<I', 3))
     ev = key(0x44)
     assert r32('fm_xcape_on') == 1 and ev == 0, ('front-dial push must open the menu and be consumed', ev)
     if 'fm_osd_frames' in sym:
@@ -667,7 +671,7 @@ def xcape_check(uc, call, sym):
     ev = key(0x1)
     assert r32('fm_xcape_on') == 0 and ev == 1, ('MENU must pass through to the stock menu', ev)
     print('mods menu open ok: front-dial push opens + closes (consumed), ignored while a still is saved or a stock '
-          'UI request is pending; MENU passes through to stock')
+          'UI request is pending, left to stock in playback; MENU passes through to stock')
 
     item_value = sym['fm_item_value'][0]
     w32('fm_xcape_on', 1)

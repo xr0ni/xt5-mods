@@ -58,7 +58,7 @@ Opening card files while the camera is still saving a photo is known to hang (`s
 
 | Work | While busy |
 |---|---|
-| `XT5MOD.BIN` settings, `RATIO.TXT` | postponed; written at the next key press or menu lookup once quiet |
+| `XT5MOD.BIN` settings, `RATIO.TXT` | postponed; written at the next key press or menu lookup once quiet (never in playback or mid screen change) |
 | LUT picked in the menu | postponed; a shot taken first loads it itself, as at boot |
 | `DIAG.TXT`, RAW-crop sidecars | postponed |
 | `ATLAS*.TXT`, LUT names, `LUTTIME.TXT` | skipped; done at the next quiet menu open |
