@@ -1677,12 +1677,10 @@ void fm_xcape_input(unsigned key)
     }
 }
 
-/* While the menu is open we hold Performance (POWER_HIPF, setting 1426) at BOOST (value 2). In ECONOMY/NORMAL
- * the monitor power-save dims the live-view plane (and drops its frame rate) after an idle period -- and that
- * dim is in a display subsystem our idle/timer pokes could not reach. BOOST keeps the monitor fully powered,
- * so it never dims while the menu is up. We save the user's value on open and restore it on close, via the
- * same stock apply path every other setting uses (fault-safe). The trade-off is a brief live-view reinit when
- * the mode changes on open/close. -1 = we did not change it (already BOOST, or not live). */
+/* Performance (POWER_HIPF, setting 1426) is left as the user set it: opening the menu does NOT switch it to
+ * BOOST (that showed the camera's BOOST notice and restarted live view, which swallowed the MENU open).
+ * fm_keep_awake stops the screen dimming while the menu is up instead. fm_xc_perf_saved stays -1; close only
+ * restores a value an older build (which did switch to BOOST on open) may have left changed. */
 #define XC_PERF_SETTING 1426u
 #define XC_PERF_BOOST   2u
 static int fm_xc_perf_saved = -1;
