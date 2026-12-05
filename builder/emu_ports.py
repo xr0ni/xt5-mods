@@ -626,6 +626,16 @@ def trace_check(uc, call, sym, fs_opens):
     fx = {r['a'] for r in rows if r['event'] == 'FX_DONE'}
     assert {1, 2, 11} <= fx, fx                     # JPEG, LUT, stock resize at least
 
+    # Burst: a still whose previous still is still in its encode hook gets no effects, only the stock resize.
+    put32('still_depth', 1)
+    first = u32('next')
+    assert call(sym['fm_still_probe_resize'][0], 1, 0, 2, 3) == 0x66
+    h, rows = fmtrace.parse(blob())
+    new = [r['event'] for r in rows if r['seq'] > first]
+    assert 'FX_SKIPPED' in new and [r['a'] for r in rows if r['seq'] > first and r['event'] == 'FX'] == [11], new
+    assert u32('still_depth') == 1, u32('still_depth')
+    put32('still_depth', 0)
+
     # Card guard: a still in progress postpones a menu-side save; once quiet the flush writes it.
     card_quiet(uc, sym)
     put32('deferred', 0)

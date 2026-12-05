@@ -64,8 +64,21 @@ static void record_jpeg(uint32_t component, uint32_t index)
 uint64_t fm_still_probe_resize(uint64_t x0, uint64_t x1, uint64_t x2, uint64_t x3,
                                uint64_t x4, uint64_t x5, uint64_t x6, uint64_t x7)
 {
+    /* Burst (CL/CH): the stock JPEG encode of the previous still waits until this hook returns (camera trace
+     * 2026-12-05: encodes took 2-3 s instead of 55 ms, each ending as the next still's effects ended), and
+     * after six such frames the camera stopped taking stills with every hook returned. So a still whose
+     * previous still is still in its encode (a hook in progress) gets no effects: the burst keeps moving. */
+    uint32_t busy = fm_trace_log.still_depth;
     fm_trace_still_enter('B', 0);              /* trace.h: begin/end of every step, for the hang trace */
     record('B', 0, 0, (const void *)x1);
+    if (busy) {
+        fm_trace(FM_EV_FX_SKIPPED, busy, 0);
+        fm_trace(FM_EV_FX, FM_FX_STOCK_RESIZE, 0);
+        uint64_t stock = ((stock8)(uintptr_t)&still_plane_resize)(x0, x1, x2, x3, x4, x5, x6, x7);
+        fm_trace(FM_EV_FX_DONE, FM_FX_STOCK_RESIZE, 0);
+        fm_trace_still_leave('B');
+        return stock;
+    }
 #define FX(id, call) (fm_trace(FM_EV_FX, (id), 0), (call), fm_trace(FM_EV_FX_DONE, (id), 0))
     FX(FM_FX_JPEG, fm_jpeg_apply());                       /* jpeg.c: JPEG MAX, before the encodes */
     FX(FM_FX_LUT, fm_lut_apply((const void *)x1));         /* lut.c: LUT grade first, so every effect sits on the graded picture */

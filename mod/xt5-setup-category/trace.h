@@ -50,7 +50,8 @@
     X(LUT_LOAD_DONE)   /* a = slot, b = status                                                      */ \
     X(USB_DEBUG_ON)    /* FF80 memory read enabled (config byte 0xf7 set): a = old value           */ \
     X(UI_STATE)        /* stock UI state: a = pending (0x25f4f24), b = ui_mode (0x25f4f18)         */ \
-    X(XC_REFUSED)      /* MODS push ignored while busy: a = why (1 card busy, 2 stock pending), b = pending */
+    X(XC_REFUSED)      /* MODS push ignored while busy: a = why (1 card busy, 2 stock pending), b = pending */ \
+    X(FX_SKIPPED)      /* a still's effects skipped: the previous still was still encoding, a = depth */
 
 #define FM_TRACE_ENUM(name) FM_EV_##name,
 enum fm_trace_event { FM_TRACE_EVENTS(FM_TRACE_ENUM) FM_EV_COUNT };

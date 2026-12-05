@@ -97,6 +97,8 @@ def describe(r):
     if e == 'XC_REFUSED':
         why = [w for bit, w in ((1, 'still being saved'), (2, 'stock UI request pending')) if a & bit]
         return f'{" + ".join(why) or a} (pending {b})'
+    if e == 'FX_SKIPPED':
+        return f'effects skipped: previous still still encoding ({a} step in progress)'
     if e == 'LUT_LOAD':
         return f'slot {a}' + (' on the still task' if b else '')
     return f'a {a:#x} b {b:#x}' if (a or b) else ''
