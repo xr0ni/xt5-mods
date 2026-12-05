@@ -605,14 +605,19 @@ static void file_path(char *out, char d, const char *name)
     out[n] = 0;
 }
 
-/* Replace FUJIMOD\<name> on the first drive that takes it (A:, then B:).
+/* The mods' files live only on the card they boot from, slot 1 = A:. They used to fall back to B: (slot 2),
+ * so every missing file (empty LUT slots, RATIO.TXT, ...) was also opened on the second card, the one
+ * the camera may be saving photos to (camera runs 6-8 froze with an exFAT card in slot 2). */
+#define BOOT_DRIVE 'A'
+
+/* Replace FUJIMOD\<name> on the boot card.
  * Mode 1 (libfuji flags 0x32) adds a directory entry even when the name exists (camera: seven
  * XT5MOD.BIN entries; reads open the first), so every copy is removed first.
  * shortcut: power lost between unlink and write loses the file; write a temp file and rename
  * (fs_path_rename) if that matters. */
 void write_file(const char *name, const void *data, unsigned size)   /* non-static: xcape.c INP probe writes too */
 {
-    for (char d = 'A'; d <= 'B'; ++d) {
+    for (char d = BOOT_DRIVE; d <= BOOT_DRIVE; ++d) {
         char path[48];
         int fd;
         file_path(path, d, 0);
@@ -629,10 +634,10 @@ void write_file(const char *name, const void *data, unsigned size)   /* non-stat
     }
 }
 
-/* Read FUJIMOD\<name> from the first drive that has it into buf[cap]; returns bytes read, 0 on miss. */
+/* Read FUJIMOD\<name> from the boot card into buf[cap]; returns bytes read, 0 on miss. */
 unsigned read_file(const char *name, void *buf, unsigned cap)   /* non-static: recipe_cat.c reads files too */
 {
-    for (char d = 'A'; d <= 'B'; ++d) {
+    for (char d = BOOT_DRIVE; d <= BOOT_DRIVE; ++d) {
         char path[48];
         int fd;
         file_path(path, d, name);
@@ -882,7 +887,7 @@ static void settings_load(void)
         if (n && fm_ratio_parse(t, n, r))
             fm_aspect_custom[0] = r[0], fm_aspect_custom[1] = r[1];
     }
-    for (char d = 'A'; d <= 'B'; ++d) {
+    for (char d = BOOT_DRIVE; d <= BOOT_DRIVE; ++d) {
         char path[32];
         int fd;
         file_path(path, d, "XT5MOD.BIN");
