@@ -63,6 +63,10 @@ Opening card files while the camera is still saving a photo is known to hang (`s
 | `DIAG.TXT`, RAW-crop sidecars | postponed |
 | `ATLAS*.TXT`, LUT names, `LUTTIME.TXT` | skipped; done at the next quiet menu open |
 
+While it is true, a small ring of dots turns beside the MODS badge on live view, and a MODS push is
+ignored. The ring is drawn only on frames the camera presents anyway, so it can pause while the display is
+not refreshing.
+
 A setting changed during the quiet window lives in RAM until it is written: powering off within those
 seconds loses it. The trace logs each postponement (`CARD_DEFER`), skip (`CARD_SKIP`) and flush
 (`CARD_FLUSH`).

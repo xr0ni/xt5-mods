@@ -800,6 +800,27 @@ def xcape_check(uc, call, sym):
     draw(); save_png('emu-mods-liveview.png', _os.environ.get('EMU_SCENE'))
     call(set_apply, 0xe02 + 8, 0); call(set_apply, 0xe02 + 9, 0)
     uc.mem_write(sym['fm_aspect_custom'][0], struct.pack('<HH', 220, 100))
+    if 'fm_card_busy_phase' in sym:                  # saving spinner: right of the badge text, only while busy
+        def badge_cols():                              # x of every painted pixel in the badge rows
+            cols = set()
+            for yy in range(8, 80):
+                L = struct.unpack('<H', uc.mem_read(lengths + 2 * yy, 2))[0]
+                for x, v in enumerate(decode(bytes(uc.mem_read(primary + yy * stride, L)), L)):
+                    if v & 0xFF:
+                        cols.add(x)
+            return cols
+        emu_ports.card_quiet(uc, sym)
+        draw(); quiet = badge_cols()
+        trace = sym['fm_trace_log'][0]
+        uc.mem_write(trace + emu_ports.fmtrace.OFFSET['still_depth'], struct.pack('<I', 1))
+        draw(); busy = badge_cols(); save_png('emu-mods-liveview-saving.png')
+        emu_ports.card_quiet(uc, sym)
+        assert quiet and busy > quiet, 'the spinner must add pixels to the badge while a still is saved'
+        right = max(quiet)
+        extra = [x for x in busy if x > right + 4]
+        assert extra and max(extra) < 300, ('the spinner sits just right of the badge', right, extra[:3], extra[-3:])
+        print(f'saving spinner ok: plate {min(quiet)}..{right} quiet, ring to x {max(extra)} while a still is in '
+              'progress, gone once quiet')
     uc.mem_write(CURSOR + 0x1AB8, struct.pack('<I', 1))
     print(f'xcape ok: MODS menu (graphite {graphite} + bone {bone}), 5 tabs + list + tab focus paint')
 

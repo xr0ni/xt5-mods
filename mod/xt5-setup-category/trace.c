@@ -107,6 +107,14 @@ bool fm_card_busy(void)
     return last && ticks() - last < rate() * FM_CARD_QUIET_SECONDS;
 }
 
+bool fm_card_busy_phase(unsigned per_second, unsigned *phase)
+{
+    if (!fm_card_busy())
+        return false;
+    *phase = (unsigned)(ticks() / (rate() / per_second));
+    return true;
+}
+
 void fm_card_defer(unsigned job)
 {
     atomic_fetch_or_explicit(ATOMIC(L.deferred), 1u << job, memory_order_relaxed);

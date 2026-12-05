@@ -105,6 +105,9 @@ void fm_trace_still_mark(void);           /* a later save stage ran (Exif): rest
 void fm_trace_osd_frame(bool shooting);   /* osd.c, every converted frame */
 
 bool fm_card_busy(void);
+/* For the saving spinner (credits.c): false when the card is quiet, else true with *phase counting
+ * `per_second` steps a second (free-running, the caller takes it modulo its frame count). */
+bool fm_card_busy_phase(unsigned per_second, unsigned *phase);
 void fm_card_defer(unsigned job);         /* remember a job (FM_CARD_*) to run once the card is quiet */
 bool fm_card_skip(unsigned job);          /* true (and logged) when busy: the caller skips its card work */
 void fm_card_flush(void);                 /* run postponed jobs if quiet; menu/input task only */
