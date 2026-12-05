@@ -51,7 +51,9 @@
     X(USB_DEBUG_ON)    /* FF80 memory read enabled (config byte 0xf7 set): a = old value           */ \
     X(UI_STATE)        /* stock UI state: a = pending (0x25f4f24), b = ui_mode (0x25f4f18)         */ \
     X(XC_REFUSED)      /* MODS push ignored while busy: a = why (1 card busy, 2 stock pending), b = pending */ \
-    X(FX_SKIPPED)      /* a still's effects skipped: the previous still was still encoding, a = depth */
+    X(FX_SKIPPED)      /* a still's effects skipped: the previous still was still encoding, a = depth */ \
+    X(RECIPE_APPLY)    /* recipe applied live (camera property writes + preview refresh): a = writes */ \
+    X(RECIPE_APPLY_DONE)
 
 #define FM_TRACE_ENUM(name) FM_EV_##name,
 enum fm_trace_event { FM_TRACE_EVENTS(FM_TRACE_ENUM) FM_EV_COUNT };
@@ -59,7 +61,9 @@ enum fm_trace_event { FM_TRACE_EVENTS(FM_TRACE_ENUM) FM_EV_COUNT };
 
 /* FX ids (FX / FX_DONE a), in the order fm_still_probe_resize runs them. */
 enum { FM_FX_JPEG = 1, FM_FX_LUT, FM_FX_HALATION, FM_FX_LEAKS, FM_FX_GRAIN_TONE, FM_FX_GRAIN, FM_FX_TONE,
-       FM_FX_MATTE, FM_FX_BORDERS, FM_FX_STAMP, FM_FX_STOCK_RESIZE, FM_FX_STOCK_ENCODE };
+       FM_FX_MATTE, FM_FX_BORDERS, FM_FX_STAMP, FM_FX_STOCK_RESIZE, FM_FX_STOCK_ENCODE,
+       FM_FX_EXIF_STOCK,           /* still_exif_build (save stage, after the encodes) */
+       FM_FX_EXIF_PATCH };         /* our Exif edits: b = 1 recipe comment | 2 crop | 4 desqueeze; DONE b = result */
 
 /* Card jobs (CARD_* a). */
 enum { FM_CARD_SETTINGS = 1, FM_CARD_RATIO, FM_CARD_LUT, FM_CARD_DIAG, FM_CARD_ATLAS, FM_CARD_SIDECARS,
@@ -97,6 +101,7 @@ extern struct fm_trace_log fm_trace_log;
 void fm_trace(unsigned event, uint32_t a, uint32_t b);
 void fm_trace_still_enter(char site, uint32_t component);
 void fm_trace_still_leave(char site);
+void fm_trace_still_mark(void);           /* a later save stage ran (Exif): restarts the card quiet window */
 void fm_trace_osd_frame(bool shooting);   /* osd.c, every converted frame */
 
 bool fm_card_busy(void);

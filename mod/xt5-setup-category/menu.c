@@ -736,7 +736,9 @@ void recipe_apply_index(unsigned row)
     int parsed = n ? recipe_parse(buf, n, &r) : -1;
     fm_recipe_status = !n ? 2 : parsed <= 0 ? 3 : 1;
     if (parsed > 0) {
+        fm_trace(FM_EV_RECIPE_APPLY, r.count, row);
         fm_recipe_apply(&r);
+        fm_trace(FM_EV_RECIPE_APPLY_DONE, r.count, 0);
         fm_recipe_writes = r.count;
         fm_recipe_exif_set(buf, n);              /* recipe_exif.c: this recipe's text in the next shots' Exif UserComment */
     }

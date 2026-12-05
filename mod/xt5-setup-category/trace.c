@@ -67,6 +67,11 @@ void fm_trace_still_leave(char site)
     fm_trace(FM_EV_STILL_OUT, (uint32_t)site, depth);
 }
 
+void fm_trace_still_mark(void)
+{
+    L.still_last = ticks();
+}
+
 /* FF80 memory reads over USB (x70view research/xt5-431/ff80-f7-live-read.md): the stock debug read handler
  * runs only when byte 0xf7 of the live config block is nonzero. A plain RAM write, cleared at the next
  * power-on; nothing is saved to flash. Set from the shooting screen, as x70view's REC veneer does, and

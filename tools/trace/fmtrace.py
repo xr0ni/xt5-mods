@@ -32,7 +32,8 @@ def _offsets():
 OFFSET = _offsets()
 
 FX = {1: 'JPEG', 2: 'LUT', 3: 'HALATION', 4: 'LEAKS', 5: 'GRAIN+TONE', 6: 'GRAIN', 7: 'TONE', 8: 'MATTE',
-      9: 'BORDERS', 10: 'STAMP', 11: 'stock resize', 12: 'stock JPEG encode'}
+      9: 'BORDERS', 10: 'STAMP', 11: 'stock resize', 12: 'stock JPEG encode', 13: 'stock Exif build',
+      14: 'mods Exif patch'}
 CARD = {1: 'settings', 2: 'ratio', 3: 'LUT load', 4: 'DIAG.TXT', 5: 'atlas', 6: 'sidecars', 7: 'LUT names',
         8: 'LUTTIME.TXT'}
 OPS = {23: 'MENU', 30: 'BACK'}
@@ -75,6 +76,12 @@ def describe(r):
     e, a, b = r['event'], r['a'], r['b']
     if e in ('FS_OPEN', 'FS_UNLINK', 'FS_MKDIR'):
         return f'...{_tag(a, b)}'
+    if e == 'FX' and a == 14:
+        return 'mods Exif patch: ' + ' + '.join(w for bit, w in ((1, 'recipe comment'), (2, 'crop'), (4, 'desqueeze')) if b & bit)
+    if e == 'FX_DONE' and a in (13, 14):
+        return FX[a] + f' result {b}'
+    if e in ('RECIPE_APPLY', 'RECIPE_APPLY_DONE'):
+        return f'{a} property writes' + (f' (row {b})' if e == 'RECIPE_APPLY' else '')
     if e in ('FX', 'FX_DONE'):
         return FX.get(a, f'fx {a}') + (f' component {b}' if a == 12 else '') + \
             (' (merged)' if e == 'FX_DONE' and a == 5 and b else '')
@@ -137,12 +144,16 @@ def report(h, rows, out=print):
     out(f'  USB debug       {("off", "requested", "on")[min(h["usb_debug"], 2)]}')
     if not rows:
         return
-    t0 = rows[0]['ticks']
+    boot = [r['ticks'] for r in rows if r['event'] == 'BOOT']
+    t0 = boot[0] if boot else rows[0]['ticks']
     out('')
-    out(f'{"seq":>6} {"time s":>9} {"+ms":>8} {"stl":>3}  event')
+    out(f'{"seq":>6} {"time s":>9} {"+ms":>8} {"stl":>3}  event        (time from the first display frame)')
     prev = t0
+
+    def secs(dt):                     # a timestamp from another timer base (seen at boot) prints as ?
+        return f'{dt / hz:9.3f}' if abs(dt) < hz * 86400 else f'{"?":>9}'
     for r in rows:
-        out(f'{r["seq"]:>6} {(r["ticks"] - t0) / hz:9.3f} {(r["ticks"] - prev) * 1000 / hz:8.1f} {r["depth"]:>3}  '
+        out(f'{r["seq"]:>6} {secs(r["ticks"] - t0)} {secs((r["ticks"] - prev) * 1000)[:-1]:>8} {r["depth"]:>3}  '
             f'{r["event"]:<14} {describe(r)}')
         prev = r['ticks']
     spans = open_spans(rows)
