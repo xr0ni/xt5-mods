@@ -92,6 +92,11 @@ def describe(r):
         return f'result {a:#x}' + (f' bytes {b}' if e in ('FS_READ_DONE', 'FS_WRITE_DONE') else '')
     if e in ('FS_READ', 'FS_WRITE'):
         return f'fd {a} bytes {b}'
+    if e == 'UI_STATE':
+        return f'stock pending {a} ui_mode {b}'
+    if e == 'XC_REFUSED':
+        why = [w for bit, w in ((1, 'still being saved'), (2, 'stock UI request pending')) if a & bit]
+        return f'{" + ".join(why) or a} (pending {b})'
     if e == 'LUT_LOAD':
         return f'slot {a}' + (' on the still task' if b else '')
     return f'a {a:#x} b {b:#x}' if (a or b) else ''

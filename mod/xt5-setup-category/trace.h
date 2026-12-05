@@ -48,7 +48,9 @@
     X(CARD_FLUSH)      /* postponed card work run: a = FM_CARD_* job                               */ \
     X(LUT_LOAD)        /* LUT table read: a = slot, b = 1 on the still task                        */ \
     X(LUT_LOAD_DONE)   /* a = slot, b = status                                                      */ \
-    X(USB_DEBUG_ON)    /* FF80 memory read enabled (config byte 0xf7 set): a = old value           */
+    X(USB_DEBUG_ON)    /* FF80 memory read enabled (config byte 0xf7 set): a = old value           */ \
+    X(UI_STATE)        /* stock UI state: a = pending (0x25f4f24), b = ui_mode (0x25f4f18)         */ \
+    X(XC_REFUSED)      /* MODS push ignored while busy: a = why (1 card busy, 2 stock pending), b = pending */
 
 #define FM_TRACE_ENUM(name) FM_EV_##name,
 enum fm_trace_event { FM_TRACE_EVENTS(FM_TRACE_ENUM) FM_EV_COUNT };

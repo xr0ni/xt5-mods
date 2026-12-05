@@ -692,6 +692,11 @@ void fm_camfont_capture(void);   /* menu.c */
  * fires the stock MENU operation (id 23 at 0x3B3E896, UI action dispatch sub_29408FC(0x47)) after flagging
  * the menu on; closing fires BACK (operation 30). */
 #define XC_OPEN_CODE 0x44u
+/* Stock UI state (x70view research/xt5-431/ff80-f7-live-read.md: both read 3 / 0 in live REC). Camera,
+ * 2026-12-05: MODS opened ~6 s after a multi-effect still, the forced MENU/BACK ran, then MENU and playback
+ * stayed locked with the card lamp orange, and `pending` read 4 (stuck) with our BACK (30) in the op slot. */
+#define UI_MODE    ((const volatile uint32_t *)0x025f4f18u)
+#define UI_PENDING ((const volatile uint32_t *)0x025f4f24u)
 static void stock_op(volatile uint32_t *ev, unsigned code, unsigned op)
 {
     if (!fm_xc_live)
@@ -701,6 +706,7 @@ static void stock_op(volatile uint32_t *ev, unsigned code, unsigned op)
     fm_trace(FM_EV_STOCK_OP, op, code);
     ((void (*)(unsigned))(uintptr_t)0x029408FCu)(0x47u);
     fm_trace(FM_EV_STOCK_OP_DONE, op, 0);
+    fm_trace(FM_EV_UI_STATE, *UI_PENDING, *UI_MODE);
 }
 void fm_input_hook(void)
 {
@@ -711,13 +717,25 @@ void fm_input_hook(void)
         fm_osd_repaint_owed();                /* a redraw skipped while a frame was in flight: ask again now */
     if (phase == 0x800)                       /* release: ignore */
         return;
-    fm_trace(FM_EV_KEY, code, phase);         /* trace.h: input still arriving (key_last stops when it does) */
+    if (code < 0x8000)                        /* 0x80xx are internal events (~10 a second): counted, not logged */
+        fm_trace(FM_EV_KEY, code, phase);     /* trace.h: input still arriving (key_last stops when it does) */
     fm_trace_log.key_last = fm_trace_log.now;
     ++fm_trace_log.keys;
     fm_card_flush();                          /* postponed settings/LUT card work, once the still is saved */
 
     if (!fm_xcape_on) {
         if (code == XC_OPEN_CODE && phase == 0) {
+            /* Never force the stock MENU while the camera is busy with a still (processing, or writing it in
+             * the quiet window after) or has a UI request pending: that left the camera locked (above). The
+             * push is consumed and does nothing; the next one after the save opens the menu. */
+            unsigned pending = *UI_PENDING;
+            unsigned why = (fm_card_busy() ? 1u : 0u) | (pending ? 2u : 0u);
+            fm_trace(FM_EV_UI_STATE, pending, *UI_MODE);
+            if (why) {
+                fm_trace(FM_EV_XC_REFUSED, why, pending);
+                ev[0] = 0;
+                return;
+            }
             fm_xcape_open();
             fm_keep_awake();
             fm_camfont_capture();             /* menu.c: camera font, once */

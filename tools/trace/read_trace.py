@@ -30,7 +30,7 @@ import fmtrace
 REPO = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
 DEFAULT_SYM = os.path.join(REPO, 'build', 'mod-sd', 'xt5-setup-category', 'mods.sym.txt')
 VID, PID = 0x04CB, 0xFF80
-CHUNK = 1024
+CHUNK = 240                 # the X-T5 answers at most 248 data bytes per ReadMemory (camera, 2026-12-05)
 
 
 def symbol(path, name):
@@ -93,8 +93,8 @@ class FF80:
             self.ep_out.write(bytes(req))
             self._envelope(0xD1, 36 + n, self.session)      # ReadCommand
             reply = self._bulk_in(36 + n)
-            if len(reply) < 36 + n:
-                raise SystemExit(f'short reply at {address + len(data):#x}: {len(reply)} of {36 + n} bytes')
+            if len(reply) <= 36:                            # a short reply is fine: ask again from where it ended
+                raise SystemExit(f'no data at {address + len(data):#x}: {len(reply)} of {36 + n} bytes')
             data += reply[36:36 + n]
         return data
 
