@@ -3,6 +3,7 @@
 // and pack), so the files are byte-identical to `python tools/lut/cube_to_xlut.py`.
 //
 // Command line (no window): LUTConverter --convert IN.cube OUT.BIN [--title NAME]
+// README image: LUTConverter --snapshot OUT.png FOLDER a.cube b.cube ...
 import AppKit
 
 // MARK: - .cube -> XLUT (xlut.py)
@@ -254,6 +255,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         v.addSubview(status)
 
         refreshDestinations()
+        // --snapshot OUT.png FOLDER a.cube...: convert into FOLDER, render the window to OUT.png, quit (README image).
+        if args.count >= 4 && args[1] == "--snapshot" {
+            folder = URL(fileURLWithPath: args[3])
+            refreshDestinations()
+            if let i = dest.itemArray.firstIndex(where: { ($0.representedObject as? URL) == folder }) { dest.selectItem(at: i) }
+            convertAll(args.dropFirst(4).map { URL(fileURLWithPath: $0) })
+            window.appearance = NSAppearance(named: .darkAqua)
+            window.makeKeyAndOrderFront(nil)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                let frame = v.superview ?? v               // include the title bar
+                frame.displayIfNeeded()
+                if let rep = frame.bitmapImageRepForCachingDisplay(in: frame.bounds) {
+                    frame.cacheDisplay(in: frame.bounds, to: rep)
+                    try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: args[2]))
+                }
+                exit(0)
+            }
+            return
+        }
         let ws = NSWorkspace.shared.notificationCenter
         ws.addObserver(self, selector: #selector(volumesChanged), name: NSWorkspace.didMountNotification, object: nil)
         ws.addObserver(self, selector: #selector(volumesChanged), name: NSWorkspace.didUnmountNotification, object: nil)

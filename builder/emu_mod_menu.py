@@ -543,12 +543,14 @@ def xcape_check(uc, call, sym):
         uc.mem_write(lengths, struct.pack(f'<{height}H', *([20] * height)))
         call(sym['fm_osd_draw'][0], sdesc, count=120_000_000)
 
-    def save_png(name):                     # the drawn plane over a mid-gray (live-view sim)
+    def save_png(name, scene=None):         # the drawn plane over a mid-gray (live-view sim), or over `scene`
         try:
             from PIL import Image
             import os as _os
             bg = (62, 64, 68)
             img = Image.new('RGB', (width, height), bg)
+            if scene:
+                img = Image.open(scene).convert('RGB').resize((width, height))
             px = img.load()
             for yy in range(height):
                 L = struct.unpack('<H', uc.mem_read(lengths + 2 * yy, 2))[0]
@@ -559,9 +561,10 @@ def xcape_check(uc, call, sym):
                     a, b, g, rr = v & 0xFF, (v >> 8) & 0xFF, (v >> 16) & 0xFF, (v >> 24) & 0xFF
                     for _ in range(data[r + 4] + 1):
                         if x < width:
-                            px[x, yy] = ((rr * a + bg[0] * (255 - a)) // 255,
-                                         (g * a + bg[1] * (255 - a)) // 255,
-                                         (b * a + bg[2] * (255 - a)) // 255)
+                            u = px[x, yy] if scene else bg
+                            px[x, yy] = ((rr * a + u[0] * (255 - a)) // 255,
+                                         (g * a + u[1] * (255 - a)) // 255,
+                                         (b * a + u[2] * (255 - a)) // 255)
                             x += 1
             _os.makedirs('research/xt5-431/design', exist_ok=True)
             img.save('research/xt5-431/design/' + name)
@@ -725,6 +728,17 @@ def xcape_check(uc, call, sym):
     print('mods custom ratio ok: list -> Custom opens the editor, digits edit, OK stores 2.39:1, BACK cancels;',
           'parse/format round-trip (2.39:1, 65:24, 4x5, 16/9; 0, 100, junk refused)')
     w32('fm_xcape_on', 0)
+    # Live view (README image): the MODS badge with ASPECT RATIO CUSTOM 2.39:1 and SURROUND VIEW semi-transparent.
+    uc.mem_write(CURSOR + 0x1AB8, struct.pack('<I', 0))               # stock MENU closed
+    uc.mem_write(sym['fm_aspect_custom'][0], struct.pack('<HH', 239, 100))
+    call(set_apply, 0xe02 + 8, 7); call(set_apply, 0xe02 + 9, 1)
+    uc.mem_write(CURSOR + 0x1AB8, struct.pack('<I', 1)); w32('fm_xcape_on', 1)
+    tab(2, 1); save_png('emu-mods-compose-custom.png')               # COMPOSE: ASPECT RATIO = Custom 2.39:1
+    w32('fm_xcape_on', 0); uc.mem_write(CURSOR + 0x1AB8, struct.pack('<I', 0))
+    draw(); save_png('emu-mods-liveview.png', _os.environ.get('EMU_SCENE'))
+    call(set_apply, 0xe02 + 8, 0); call(set_apply, 0xe02 + 9, 0)
+    uc.mem_write(sym['fm_aspect_custom'][0], struct.pack('<HH', 220, 100))
+    uc.mem_write(CURSOR + 0x1AB8, struct.pack('<I', 1))
     print(f'xcape ok: MODS menu (graphite {graphite} + bone {bone}), 5 tabs + list + tab focus paint')
 
 
