@@ -137,7 +137,8 @@ uint32_t fm_item_value(unsigned item) { (void)item; return test_value; }
 int main(void)
 {
     enum { W = 64, H = 8, STRIDE = W * 2 };        /* W pixels -> W*2 bytes (2 bytes/px) */
-    static unsigned char plane[STRIDE * H], orig[STRIDE * H];
+    static _Alignas(8) unsigned char plane[STRIDE * H];   /* fm_grain_apply refuses a misaligned plane */
+    static unsigned char orig[STRIDE * H];
     for (unsigned i = 0; i < sizeof plane; ++i) plane[i] = orig[i] = 120;
     uint32_t desc[11] = {0};
     desc[2] = (uint32_t)(uintptr_t)plane; desc[3] = (uint32_t)((uint64_t)(uintptr_t)plane >> 32);
