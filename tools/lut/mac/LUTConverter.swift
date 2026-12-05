@@ -144,11 +144,33 @@ func pack(_ nodes: [UInt64], title: String) -> Data {
     return d
 }
 
-func convert(_ url: URL, title override: String? = nil) throws -> (Data, String, Int) {
+/// xlut.clean_title: "Presetpro - Kodachrome 64.jpg" -> "Kodachrome 64".
+func cleanTitle(_ s: String) -> String {
+    var t = s
+    if let r = t.range(of: " - "), r.lowerBound > t.startIndex,
+       !t[r.upperBound...].trimmingCharacters(in: .whitespaces).isEmpty {
+        t = String(t[r.upperBound...])
+    }
+    for e in [".jpg", ".jpeg", ".png", ".tif", ".tiff", ".cube"] where t.lowercased().hasSuffix(e) && t.count > e.count {
+        t = String(t.dropLast(e.count))
+        break
+    }
+    return t.trimmingCharacters(in: .whitespaces)
+}
+
+func loadCube(_ url: URL) throws -> Cube {
     guard let raw = try? Data(contentsOf: url) else { throw CubeError.message("\(url.lastPathComponent): cannot read") }
-    let text = String(decoding: raw, as: UTF8.self)
-    let cube = try readCube(text, name: url.lastPathComponent)
-    let title = override ?? (cube.title.isEmpty ? url.deletingPathExtension().lastPathComponent : cube.title)
+    return try readCube(String(decoding: raw, as: UTF8.self), name: url.lastPathComponent)
+}
+
+/// The name a file gets unless the user types another: the .cube's TITLE, else its file name, tidied.
+func suggestedTitle(_ cube: Cube, _ url: URL) -> String {
+    cleanTitle(cube.title.isEmpty ? url.deletingPathExtension().lastPathComponent : cube.title)
+}
+
+func convert(_ url: URL, title override: String? = nil) throws -> (Data, String, Int) {
+    let cube = try loadCube(url)
+    let title = override ?? suggestedTitle(cube, url)
     return (pack(buildNodes(cube), title: title), title, cube.size)
 }
 
@@ -257,6 +279,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         refreshDestinations()
         // --snapshot OUT.png FOLDER a.cube...: convert into FOLDER, render the window to OUT.png, quit (README image).
         if args.count >= 4 && args[1] == "--snapshot" {
+            askNames = false
             folder = URL(fileURLWithPath: args[3])
             refreshDestinations()
             if let i = dest.itemArray.firstIndex(where: { ($0.representedObject as? URL) == folder }) { dest.selectItem(at: i) }
@@ -326,6 +349,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Ask for the name shown in the MODS menu; nil = skip this file.
+    func askName(_ suggested: String, slot: Int, file: String) -> String? {
+        let a = NSAlert()
+        a.messageText = "Name for LUT \(slot)"
+        a.informativeText = "\(file)\n\nShown in the MODS menu as \"\(slot): NAME\". About 20 characters fit."
+        let f = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
+        f.stringValue = suggested
+        a.accessoryView = f
+        a.addButton(withTitle: "Save")
+        a.addButton(withTitle: "Skip")
+        a.window.initialFirstResponder = f
+        guard a.runModal() == .alertFirstButtonReturn else { return nil }
+        let t = f.stringValue.trimmingCharacters(in: .whitespaces)
+        return t.isEmpty ? suggested : String(t.prefix(31))
+    }
+
+    var askNames = true                        // off for --snapshot
+
     func convertAll(_ urls: [URL]) {
         guard let root = dest.selectedItem?.representedObject as? URL else {
             status.stringValue = "Choose where to save first (insert the SD card, or Choose Folder…)."
@@ -343,7 +384,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for u in urls.sorted(by: { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }) {
             if first > 7 { lines.append("\(u.lastPathComponent): skipped (only slots 1–7)"); continue }
             do {
-                let (data, title, _) = try convert(u)
+                let cube = try loadCube(u)
+                var name = suggestedTitle(cube, u)
+                if askNames {
+                    guard let typed = askName(name, slot: first, file: u.lastPathComponent) else {
+                        lines.append("\(u.lastPathComponent): skipped"); continue
+                    }
+                    name = typed
+                }
+                let data = pack(buildNodes(cube), title: name), title = name
                 try data.write(to: luts.appendingPathComponent("LUT\(first).BIN"))
                 lines.append("LUT \(first)  ←  \(title)")
                 first += 1

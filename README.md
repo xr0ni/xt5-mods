@@ -80,10 +80,12 @@ Any 3D `.cube` "look" LUT for Rec.709/sRGB images works. Convert it once on a co
 
 - **Mac:** open **LUT Converter** (`tools/lut/mac/LUT-Converter.zip`, or build it with
   `sh tools/lut/mac/build_app.sh`), insert the card, pick a slot and drop `.cube` files on the window.
+  It asks for the name the MODS menu shows for each one (filled in from the file).
   The first launch needs right-click → Open, because the app is signed ad hoc.
 - **Any computer:** `python tools/lut/cube_to_xlut.py MyLook.cube 1 /Volumes/CARD` (Python 3, no packages).
 
-Then pick **TONE → LUT → LUT 1** in the MODS menu. A LUT adds about 2.7 s to an L JPEG. Details:
+Then pick it under **TONE → LUT** in the MODS menu, where each slot shows its name ("1: KODACHROME 64").
+**Q** in the MODS menu turns every effect off in one go. A LUT adds about 2.7 s to an L JPEG. Details:
 [docs/LUTS.md](docs/LUTS.md).
 
 ## How it works

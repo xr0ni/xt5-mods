@@ -34,7 +34,7 @@ def main():
         title = a.title or name
     else:
         cube = xlut.read_cube(a.input)
-        title = a.title or cube.title or os.path.splitext(os.path.basename(a.input))[0]
+        title = a.title or xlut.clean_title(cube.title or os.path.splitext(os.path.basename(a.input))[0])
     blob = xlut.pack(xlut.build_nodes(cube), title)
     folder = os.path.join(a.card, "FUJIMOD", "LUTS")
     os.makedirs(folder, exist_ok=True)

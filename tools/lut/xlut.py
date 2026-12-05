@@ -141,6 +141,19 @@ def build_nodes(cube):
     return nodes
 
 
+def clean_title(t):
+    """Tidy a LUT pack's name: "Presetpro - Kodachrome 64.jpg" -> "Kodachrome 64" (a brand before the
+    first " - ", an image/.cube extension at the end). The camera menu (lut.c) applies the same rule."""
+    i = t.find(" - ")
+    if i > 0 and t[i + 3:].strip():
+        t = t[i + 3:]
+    for e in (".jpg", ".jpeg", ".png", ".tif", ".tiff", ".cube"):
+        if t.lower().endswith(e) and len(t) > len(e):
+            t = t[:-len(e)]
+            break
+    return t.strip()
+
+
 def pack(nodes, title=""):
     assert len(nodes) == NODES
     total = sum((w & 0xFFFFFFFF) + (w >> 32) for w in nodes) & 0xFFFFFFFF

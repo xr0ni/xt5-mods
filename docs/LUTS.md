@@ -15,8 +15,9 @@ Any 3D `.cube` "look" LUT made for Rec.709/sRGB images works (any `LUT_3D_SIZE`,
 ### Mac app (drag and drop)
 
 `LUT Converter.app` does the conversion with no Python: insert the SD card, open the app, pick the first
-slot, and drop one or more `.cube` files on the window. Each file goes to `FUJIMOD/LUTS/LUT<n>.BIN` on
-the card (several files fill consecutive slots). Without a card, "Choose Folder…" saves into
+slot, and drop one or more `.cube` files on the window. For each file it asks for the name the MODS menu
+shows (filled in from the `.cube`, tidied: "Presetpro - Kodachrome 64.jpg" becomes "Kodachrome 64"), then
+writes `FUJIMOD/LUTS/LUT<n>.BIN` on the card (several files fill consecutive slots). Without a card, "Choose Folder…" saves into
 `FUJIMOD/LUTS` under any folder. The files are byte-identical to the Python converter's.
 
 ```sh
@@ -35,7 +36,7 @@ python tools/lut/cube_to_xlut.py MyLook.cube 1 /Volumes/FUJIMOD
 #   -> /Volumes/FUJIMOD/FUJIMOD/LUTS/LUT1.BIN   then pick "LUT 1" on the TONE tab
 ```
 
-There are seven slots, `LUT1.BIN` to `LUT7.BIN`, which show as LUT 1 to LUT 7 in the menu. A LUT is
+There are seven slots, `LUT1.BIN` to `LUT7.BIN`. The menu shows each slot's name from its file ("1: TEAL-ORANGE"; the .cube's TITLE, or its file name, with a pack's brand prefix and image extension dropped), "LUT n" for a file without a name, and "LUT n (EMPTY)" for a missing one. Names are read from the file headers when the menu first opens and each time the LUT list opens. A LUT is
 read from the card when you pick its row, or at the first shot after a power-on. Replacing a file
 takes effect when you pick its row again or power-cycle.
 

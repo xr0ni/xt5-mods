@@ -153,6 +153,7 @@ static unsigned cat_record_offset(unsigned c)
 }
 
 static void settings_load(void);
+static void settings_save(void);
 
 /* The category pages' records are static (each item row names its label slot); fill them once. */
 static bool cat_records_ready;
@@ -896,6 +897,21 @@ static void settings_load(void)
                 values[i] = s.values[i];
         return;
     }
+}
+
+/* MODS menu Q -> "All effects off": every effect row to its Off value (0), one settings write. The LOAD
+ * RECIPE picker row (11) is not an effect and is left alone; the camera's own settings are not touched,
+ * and the custom ratio in RATIO.TXT is kept for the next time Custom is picked. */
+void fm_items_all_off(void)
+{
+    settings_load();
+    unsigned changed = 0;
+    for (unsigned i = 0; i < SETUP_CATEGORY_ITEMS; ++i)
+        if (i != 11 && values[i])
+            values[i] = 0, changed = 1;
+    if (changed)
+        settings_save();
+    fm_lut_select(0);
 }
 
 /* ASPECT RATIO CUSTOM: write the ratio as text, so it can also be set from a computer. */

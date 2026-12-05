@@ -122,6 +122,93 @@ void fm_lut_select(unsigned slot)
     lut_validate(slot, fm_xc_live ? read_file(name, &fm_lut, sizeof fm_lut) : sizeof fm_lut);
 }
 
+/* ---- slot names for the MODS menu ----------------------------------------------------------------------
+ * The converters store the .cube's name in the 32-byte title of the header. The menu shows "1: Name"; only
+ * the 48-byte headers are read (not the 300 KB tables), once per power-on and again when the LUT list is
+ * opened, from the menu (input) task. Names keep the characters the menu font has; '_' becomes a space. */
+enum { NAME_MAX = 32 };
+enum { NAME_UNREAD, NAME_MISSING, NAME_UNTITLED, NAME_OK };
+static char lut_names[LUT_SLOTS + 1][NAME_MAX];
+static uint8_t lut_name_state[LUT_SLOTS + 1];
+static uint32_t lut_names_read;
+
+/* Take a slot's name from its header (`bytes` read). Also the emulator's entry point (no card there). */
+void fm_lut_name_set(unsigned slot, const void *head, unsigned bytes)
+{
+    if (!slot || slot > LUT_SLOTS)
+        return;
+    const struct lut_file *f = (const struct lut_file *)head;
+    if (bytes < 48 || f->magic != MAGIC || f->version != VERSION || f->grid != GRID || f->nodes != NODES) {
+        lut_name_state[slot] = NAME_MISSING;
+        return;
+    }
+    /* Tidy names from LUT packs: "Presetpro - Kodachrome 64.jpg" -> "Kodachrome 64" (a brand before the
+     * first " - ", an image/.cube extension at the end). Same rule as tools/lut/xlut.py clean_title. */
+    unsigned from = 0, to = 0;
+    while (to < sizeof f->title && f->title[to])
+        ++to;
+    for (unsigned i = 0; i + 3 < to; ++i)
+        if (f->title[i] == ' ' && f->title[i + 1] == '-' && f->title[i + 2] == ' ') {
+            if (i)
+                from = i + 3;
+            break;
+        }
+    static const char *const ext[] = {".jpg", ".jpeg", ".png", ".tif", ".tiff", ".cube"};
+    for (unsigned e = 0; e < sizeof ext / sizeof ext[0]; ++e) {
+        unsigned n = 0;
+        while (ext[e][n]) ++n;
+        if (to - from > n) {
+            unsigned j = 0;
+            while (j < n && (f->title[to - n + j] | 0x20) == ext[e][j]) ++j;
+            if (j == n) { to -= n; break; }
+        }
+    }
+    char *d = lut_names[slot];
+    unsigned k = 0;
+    for (unsigned i = from; i < to && k < NAME_MAX - 1; ++i) {
+        char c = f->title[i];
+        if (c == '_' || c == '\t')
+            c = ' ';
+        if (c >= 'a' && c <= 'z')
+            c = (char)(c - 32);
+        int ok = (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+        for (const char *p = " ./:-+%'(),&"; !ok && *p; ++p)
+            ok = c == *p;
+        if (ok && !(c == ' ' && (k == 0 || d[k - 1] == ' ')))
+            d[k++] = c;
+    }
+    while (k && d[k - 1] == ' ')
+        --k;
+    d[k] = 0;
+    lut_name_state[slot] = k ? NAME_OK : NAME_UNTITLED;
+}
+
+/* Read the seven headers: once per power-on, or again with `force` (the LUT list opening). Menu task. */
+void fm_lut_names_load(int force)
+{
+    if (!fm_xc_live || (lut_names_read && !force))
+        return;
+    lut_names_read = 1;
+    for (unsigned s = 1; s <= LUT_SLOTS; ++s) {
+        char name[] = "LUTS\\LUT0.BIN";
+        name[8] = (char)('0' + s);
+        union { struct { uint32_t w[4]; char t[32]; } h; uint64_t align; } u;
+        fm_lut_name_set(s, &u, read_file(name, &u, sizeof u.h));
+    }
+}
+
+/* A slot's name; "" when unknown or untitled (the menu shows "LUT n"); 0 when the slot has no usable file. */
+const char *fm_lut_name(unsigned slot)
+{
+    if (!slot || slot > LUT_SLOTS)
+        return "";
+    switch (lut_name_state[slot]) {
+    case NAME_OK: return lut_names[slot];
+    case NAME_MISSING: return 0;
+    default: return "";
+    }
+}
+
 enum { LANE = (1u << 21) - 1 };
 
 static inline unsigned clamp8(int v) { return v < 0 ? 0 : v > 255 ? 255 : (unsigned)v; }

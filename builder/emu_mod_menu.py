@@ -727,6 +727,46 @@ def xcape_check(uc, call, sym):
     key(0x9)
     print('mods custom ratio ok: list -> Custom opens the editor, digits edit, OK stores 2.39:1, BACK cancels;',
           'parse/format round-trip (2.39:1, 65:24, 4x5, 16/9; 0, 100, junk refused)')
+    # Q: "All effects off?" -- BACK cancels, OK sets every effect row to 0 (LOAD RECIPE, item 11, untouched).
+    on = {0: 2, 4: 3, 6: 1, 8: 7, 9: 1, 13: 2, 15: 4, 17: 1}          # leaks, grain, ultrafine, aspect custom, ...
+    for it, v in on.items(): call(set_apply, 0xe02 + it, v)
+    vals = lambda: [call(item_value, i) for i in range(18)]
+    before = vals()
+    w32('fm_xc_tab', 1); w32('fm_xc_row', 0); w32('fm_xc_focus', 1); w32('fm_xc_edit', 1)   # Q from an open list
+    ev = key(0x2c)
+    assert ev == 0 and r32('fm_xc_alloff') == 1 and r32('fm_xc_edit') == 0, 'Q must open the confirm, consumed'
+    draw(); save_png('emu-mods-alloff.png')
+    key(0x46); key(0x5)                                               # front dial / RIGHT: ignored while asking
+    assert r32('fm_xc_alloff') == 1 and r32('fm_xc_tab') == 1 and vals() == before
+    key(0x9)                                                          # BACK: cancel, nothing changes, menu stays
+    assert r32('fm_xc_alloff') == 0 and r32('fm_xcape_on') == 1 and vals() == before
+    key(0x2c); key(0x1)                                               # Q, OK: all off
+    after = vals()
+    assert r32('fm_xc_alloff') == 0 and r32('fm_xcape_on') == 1, 'the menu stays open after All off'
+    assert all(after[i] == 0 for i in range(18) if i != 11) and after[11] == before[11], after
+    assert rd() == (239, 100), 'the custom ratio is kept'
+    print('mods all-off ok: Q opens the confirm (from a list too), BACK cancels, OK sets 17 rows Off, ratio kept')
+    # LUT slot names from the file headers (the converters' title): menu shows "1: NAME", "LUT n", "LUT n (empty)".
+    head = sym['fm_lut'][0]
+    def cstr(a):
+        b = bytes(uc.mem_read(a, 40)); return b[:b.index(0)].decode()
+    def give(slot, title, ok=True):
+        h = (b'XLUT' if ok else b'XLUX') + struct.pack('<HHII', 1, 17, 4913, 0) + title.encode()[:31].ljust(32, b'\0')
+        uc.mem_write(head, h); call(sym['fm_lut_name_set'][0], slot, head, 48)
+    give(1, 'Kodak_Portra 400  warm'); give(2, 'teal-orange'); give(6, 'Presetpro - Kodachrome 64.jpg'); give(3, ''); give(4, 'x', ok=False)
+    give(5, 'Fuji Classic Chrome Faded Look 2')
+    uc.mem_write(head, bytes(48))
+    nm = lambda s_: call(sym['fm_lut_name'][0], s_)
+    assert cstr(nm(1)) == 'KODAK PORTRA 400 WARM' and cstr(nm(2)) == 'TEAL-ORANGE', (cstr(nm(1)), cstr(nm(2)))
+    assert cstr(nm(6)) == 'KODACHROME 64', cstr(nm(6))      # pack brand and .jpg dropped (xlut.clean_title)
+    assert cstr(nm(3)) == '' and nm(4) == 0 and cstr(nm(7)) == '', 'untitled -> "", bad header -> NULL, unread -> ""'
+    call(set_apply, 0xe02 + 17, 2)
+    w32('fm_xc_tab', 1); w32('fm_xc_row', 0); w32('fm_xc_focus', 1); w32('fm_xc_edit', 0)
+    draw(); save_png('emu-mods-lut-name.png')
+    key(1); assert r32('fm_xc_edit') == 1
+    draw(); save_png('emu-mods-lut-list.png')
+    key(0x9); call(set_apply, 0xe02 + 17, 0)
+    print('mods lut names ok: header titles cleaned (KODAK PORTRA 400 WARM), untitled / bad / unread slots fall back')
     w32('fm_xcape_on', 0)
     # Live view (README image): the MODS badge with ASPECT RATIO CUSTOM 2.39:1 and SURROUND VIEW semi-transparent.
     uc.mem_write(CURSOR + 0x1AB8, struct.pack('<I', 0))               # stock MENU closed

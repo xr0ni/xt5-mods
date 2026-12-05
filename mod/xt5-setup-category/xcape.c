@@ -24,6 +24,9 @@ unsigned fm_recipe_count(void);
 const char *fm_recipe_name(unsigned i);
 void recipe_assign_slot(unsigned slot, unsigned row);
 void fm_ratio_save(void);   /* menu.c: RATIO.TXT */
+void fm_items_all_off(void);   /* menu.c: every effect row Off, one save */
+void fm_lut_names_load(int force);         /* lut.c: slot names from the LUT file headers */
+const char *fm_lut_name(unsigned slot);
 
 #define MODITEM_BASE 0xe02u
 
@@ -115,6 +118,31 @@ static const struct { const char *const *v; unsigned n; } values[SETUP_CATEGORY_
 static const char *value_text(unsigned item, unsigned v)
 {
     static char buf[28];
+    if (item == I_LUT && v) {                                          /* "1: TEAL-ORANGE", "LUT 4 (empty)" */
+        static char lb[40];
+        const char *nm = fm_lut_name(v);
+        unsigned k = 0;
+        if (nm && nm[0]) {
+            lb[k++] = (char)('0' + v), lb[k++] = ':', lb[k++] = ' ';
+            for (unsigned i = 0; nm[i] && k < sizeof lb - 4; ++i) lb[k++] = nm[i];   /* room for "..." */
+            lb[k] = 0;
+            if (fm_text_width(&fm_font_mich17, lb, 0) > 520) {         /* fits the (wide) LUT list and the row */
+                while (k > 4 && fm_text_width(&fm_font_mich17, lb, 0) > 480)
+                    lb[--k] = 0;
+                while (k > 4 && lb[k - 1] == ' ')
+                    lb[--k] = 0;
+                lb[k++] = '.', lb[k++] = '.', lb[k++] = '.', lb[k] = 0;
+            }
+            return lb;
+        }
+        static const char head[] = "LUT 0", empty[] = " (empty)";
+        for (; head[k]; ++k) lb[k] = head[k];
+        lb[4] = (char)('0' + v);
+        if (!nm)
+            for (unsigned i = 0; empty[i]; ++i) lb[k++] = empty[i];
+        lb[k] = 0;
+        return lb;
+    }
     if (item == I_ASPECT && v == FM_ASPECT_CUSTOM) {                   /* "Custom 2.39:1" */
         static const char head[] = "Custom ";
         unsigned k = 0;
@@ -147,6 +175,7 @@ static int recipe_loaded = -1;                 /* catalog row applied from this 
 /* CUSTOM ratio editor: eight digits WW.ww : HH.hh, the cursor on one of them. */
 volatile uint32_t fm_xc_ratio, fm_xc_rpos;     /* editor open, cursor digit 0..7 */
 static uint8_t rdig[8];
+volatile uint32_t fm_xc_alloff;                /* Q: "All effects off?" confirm open */
 static unsigned rdig_side(unsigned s) { return rdig[4 * s] * 1000u + rdig[4 * s + 1] * 100u + rdig[4 * s + 2] * 10u + rdig[4 * s + 3]; }
 static void ratio_open(void)
 {
@@ -347,16 +376,17 @@ static void draw_list(const struct fm_osd *o)
     if (pitch > LIST_PITCH)
         pitch = LIST_PITCH;
     int h = (int)n * pitch + 56, y0 = (FOOT_Y + TAB_H) / 2 - h / 2;
-    fill(o, 220, y0, 740, y0 + h, C_PANEL);
-    fm_osd_frame(o, 220, (unsigned)y0, 740, (unsigned)(y0 + h), 2, C_HAIR);
-    text(o, &fm_font_mich10, 248, y0 + 18, label[it], C_BONE56);
+    const int w = it == I_LUT ? 120 : 0;                            /* LUT names: a wider panel */
+    fill(o, 220 - w, y0, 740 + w, y0 + h, C_PANEL);
+    fm_osd_frame(o, 220 - w, (unsigned)y0, 740 + w, (unsigned)(y0 + h), 2, C_HAIR);
+    text(o, &fm_font_mich10, 248 - w, y0 + 18, label[it], C_BONE56);
     for (unsigned i = 0; i < n; ++i) {
         int y = y0 + 46 + (int)i * pitch, sel = i == fm_xc_sel, ty = y + (pitch - 4 - 24) / 2;
         if (sel)
-            bar(o, 236, y, 724, pitch - 4, C_BONE);
-        text(o, &fm_font_mich17, 256, ty, value_text(it, i), sel ? C_INK : C_BONE86);
+            bar(o, 236 - w, y, 724 + w, pitch - 4, C_BONE);
+        text(o, &fm_font_mich17, 256 - w, ty, value_text(it, i), sel ? C_INK : C_BONE86);
         if (i == cur)
-            tick(o, 684, ty + 3, sel ? C_INK : C_BONE);
+            tick(o, 684 + w, ty + 3, sel ? C_INK : C_BONE);
     }
 }
 
@@ -410,6 +440,20 @@ static void draw_ratio(const struct fm_osd *o)
     }
 }
 
+/* Q: confirm before every effect goes Off. */
+static void draw_alloff(const struct fm_osd *o)
+{
+    for (unsigned y = TAB_H + 1; y < FOOT_Y; ++y)
+        span(o, (int)y, 0, (int)o->width, C_DIM);
+    const int x0 = 160, x1 = 800, y0 = 210, h = 240;
+    fill(o, x0, y0, x1, y0 + h, C_PANEL);
+    fm_osd_frame(o, x0, (unsigned)y0, x1, (unsigned)(y0 + h), 2, C_HAIR);
+    text(o, &fm_font_mich10, x0 + 28, y0 + 22, "QUICK RESET", C_BONE56);
+    text(o, &fm_font_mich19, x0 + 28, y0 + 64, "All effects off?", C_BONE);
+    text(o, &fm_font_mich10, x0 + 28, y0 + 136, "Every MODS row goes to Off.", C_BONE86);
+    text(o, &fm_font_mich10, x0 + 28, y0 + 168, "Camera settings and custom ratio are kept.", C_BONE56);
+}
+
 static void draw_recipes(const struct fm_osd *o)
 {
     unsigned n = recipes();
@@ -450,10 +494,18 @@ void fm_xcape_draw(const struct fm_osd *o)
     for (unsigned y = 0; y < o->height; ++y)
         fm_osd_base(o, y, C_BG);
     tab_bar(o);
-    static const char *const h_rows[] = {"v", "Choose", "h", "Change", "OK", "List", "BACK", "Close"};
+    static const char *const h_rows[] = {"v", "Choose", "h", "Change", "OK", "List", "BACK", "Close", "Q", "All off"};
     static const char *const h_tabs[] = {"h", "Tab", "v", "Settings", "BACK", "Close"};
     static const char *const h_list[] = {"v", "Choose", "OK", "Keep", "BACK", "Cancel"};
     static const char *const h_recipe[] = {"v", "Choose", "OK", "Load recipe", "BACK", "Close"};
+    static const char *const h_alloff[] = {"OK", "All off", "BACK", "Cancel"};
+    if (fm_xc_alloff) {
+        if (fm_xc_tab == TAB_RECIPE) draw_recipes(o);
+        else title(o, tabs[fm_xc_tab].name, 0), draw_rows(o);
+        draw_alloff(o);
+        hints(o, h_alloff, 4);
+        return;
+    }
     if (fm_xc_tab == TAB_RECIPE) {
         draw_recipes(o);
         if (fm_xc_focus) hints(o, h_recipe, 6); else hints(o, h_tabs, 6);
@@ -469,7 +521,7 @@ void fm_xcape_draw(const struct fm_osd *o)
         draw_list(o);
         hints(o, h_list, 6);
     } else if (fm_xc_focus) {
-        hints(o, h_rows, 8);
+        hints(o, h_rows, 10);
     } else {
         hints(o, h_tabs, 6);
     }
@@ -487,11 +539,22 @@ static void step_value(int d)
 static void switch_tab(int d)
 {
     fm_xc_tab = (unsigned)(((int)fm_xc_tab + d + TABS) % TABS);
-    fm_xc_row = 0, fm_xc_edit = 0, fm_xc_ratio = 0;
+    fm_xc_row = 0, fm_xc_edit = 0, fm_xc_ratio = 0, fm_xc_alloff = 0;
 }
 
 void fm_xcape_input(unsigned key)
 {
+    if (fm_xc_alloff) {                                               /* "All effects off?" */
+        if (key == XCK_OK)
+            fm_items_all_off(), fm_xc_alloff = 0;
+        else if (key == XCK_BACK)
+            fm_xc_alloff = 0;
+        return;                                                       /* everything else: ignored */
+    }
+    if (key == XCK_Q) {                                               /* Q from anywhere in the menu */
+        fm_xc_edit = 0, fm_xc_ratio = 0, fm_xc_alloff = 1;
+        return;
+    }
     if (key == XCK_TABPREV || key == XCK_TABNEXT) {                 /* front dial: tabs, from anywhere */
         switch_tab(key == XCK_TABNEXT ? 1 : -1);
         return;
@@ -570,6 +633,8 @@ void fm_xcape_input(unsigned key)
         } else if (cur_item() == I_ASPECT && fm_item_value(I_ASPECT) == FM_ASPECT_CUSTOM) {
             ratio_open();                                             /* already Custom: straight to the digits */
         } else {
+            if (cur_item() == I_LUT)
+                fm_lut_names_load(1);                                 /* fresh names for the list */
             fm_xc_sel = fm_item_value(cur_item()), fm_xc_edit = 1;
         }
         break;
@@ -585,12 +650,13 @@ void fm_xcape_open(void)
 {
     fm_xcape_on = 1;
     fm_xc_edit = 0;
+    fm_lut_names_load(0);                                             /* LUT slot names, once per power-on */
     fm_xc_focus = 1;                                                  /* open on the rows of the last tab */
 }
 void fm_xcape_close(void)
 {
     fm_xcape_on = 0;
-    fm_xc_edit = 0, fm_xc_ratio = 0;
+    fm_xc_edit = 0, fm_xc_ratio = 0, fm_xc_alloff = 0;
 }
 
 /* ---- the input hook (menu_hooks.S fm_input_gate) -------------------------------------------------------- */
@@ -670,6 +736,7 @@ void fm_input_hook(void)
     case 0x5: case 0x3d: fm_xcape_input(XCK_RIGHT); break;
     case 0x26:           fm_xcape_input(XCK_RDEC); break;      /* rear dial L */
     case 0x27:           fm_xcape_input(XCK_RINC); break;      /* rear dial R */
+    case 0x2c:           fm_xcape_input(XCK_Q); break;         /* Q: "All effects off?" (code from Xcape V1, camera-tested) */
     case 0x45:           fm_xcape_input(XCK_TABPREV); break;   /* front dial L */
     case 0x46:           fm_xcape_input(XCK_TABNEXT); break;   /* front dial R */
     case 0x9:            fm_xcape_input(XCK_BACK);              /* BACK: close list, or close the menu */
