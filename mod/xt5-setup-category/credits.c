@@ -26,7 +26,7 @@ enum { CURSOR_ACTIVE = 0x1ab8 };
 #define PLATE   FM_OSD_RGBA(0, 0, 0, 0x80)
 
 #ifndef CREDITS_SPINNER
-#define CREDITS_SPINNER 0       /* OFF for the camera A/B test: runs 6-9 (spinner builds) froze after a shot */
+#define CREDITS_SPINNER 1       /* camera run 10 froze with it off: not the cause of the freezes */
 #endif
 #define SPIN_STEPS 8u           /* dots in the ring */
 #define SPIN_RATE  10u          /* steps a second */

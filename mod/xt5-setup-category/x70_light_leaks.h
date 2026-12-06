@@ -95,6 +95,9 @@ void x70_leak_rows(const struct x70_leak_plan *, const struct x70_leak_field *, 
 
 /* Raster rows first..end-1 hold every pixel the plan changes (every row under the expired look; none, first ==
  * end, when nothing changes), after x70_leak_field_build. */
+/* xt5-mods addition (light_leaks.c): the lit pairs first..end-1 of row y; returns the glow count. */
+unsigned int x70_leak_row_range(const struct x70_leak_field *, unsigned int y, unsigned int width, unsigned int *first,
+                                unsigned int *end);
 void x70_leak_span(const struct x70_leak_plan *, const struct x70_leak_field *, unsigned int width, unsigned int height,
                    unsigned int *first, unsigned int *end);
 

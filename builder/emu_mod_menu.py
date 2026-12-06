@@ -931,10 +931,6 @@ def xcape_check(uc, call, sym):
         uc.mem_write(trace + emu_ports.fmtrace.OFFSET['still_depth'], struct.pack('<I', 1))
         draw(); busy = badge_cols(); save_png('emu-mods-liveview-saving.png')
         emu_ports.card_quiet(uc, sym)
-        if busy == quiet:
-            print('saving spinner off (CREDITS_SPINNER 0): badge unchanged while a still is in progress')
-            busy = None
-    if 'fm_card_busy_phase' in sym and busy is not None:
         assert quiet and busy > quiet, 'the spinner must add pixels to the badge while a still is saved'
         right = max(quiet)
         extra = [x for x in busy if x > right + 4]
@@ -1327,6 +1323,32 @@ def still_probe_check(uc, call, sym, items):
         if changed:
             break
     assert 0 < changed <= height and tail, (changed, tail)
+    exact = 0
+    if 'fm_leaks_reference' in sym and 'fm_leaks_seed_override' in sym:
+        # Lit-range reads: the hook reads and writes only the pairs a glow reaches on each row. The
+        # same plan over whole rows of a copy (the library's own full-row path) must give every byte.
+        copy = 0x61000000
+        try:
+            uc.mem_map(copy, (pitch * height + 0xFFFF) & ~0xFFFF)
+        except UcError:
+            pass
+        seed_at = sym['fm_leaks_seed_override'][0]
+        for seed in (0x1234567, 0x9E3779B9, 0xDEADBEEF, 0x2545F491, 0x51ED270B, 0x0BADF00D):
+            for level, color in ((1, 0), (2, 1), (2, 2)):
+                uc.mem_write(seed_at, struct.pack('<I', seed))
+                only(**{'LIGHT LEAKS': leaks_value(level, color)})
+                uc.mem_write(plane, gradient * height)
+                uc.mem_write(copy, gradient * height)
+                call(sym['fm_still_probe_resize'][0], 1, args + 0x200, 2, 3, count=400_000_000)
+                call(sym['fm_leaks_reference'][0], copy, pitch, width_b, height, count=400_000_000)
+                got, want = bytes(uc.mem_read(plane, pitch * height)), bytes(uc.mem_read(copy, pitch * height))
+                if got != want:
+                    bad = next(i for i in range(len(got)) if got[i] != want[i])
+                    raise AssertionError(f'LEAKS lit range differs from full rows: seed {seed:#x} level {level} '
+                                         f'color {color}, first at row {bad // pitch} byte {bad % pitch}')
+                exact += want != gradient * height
+        uc.mem_write(seed_at, struct.pack('<I', 0))
+        assert exact >= 6, f'only {exact} of 18 seeded plans drew a leak'
     if os.environ.get('EMU_DUMP_DIR'):
         from PIL import Image
         for color, name in ((0, 'warm'), (1, 'red'), (2, 'rainbow')):
@@ -1344,6 +1366,7 @@ def still_probe_check(uc, call, sym, items):
             Image.frombytes('YCbCr', (width_b // 2, height), bytes(ycc)).convert('RGB').save(
                 os.path.join(os.environ['EMU_DUMP_DIR'], f'leaks-strong-{name}.png'))
     print(f'still probe ok: record and pass through; LIGHT LEAKS STRONG changed {changed}/{height} rows, '
+          f'lit-range reads byte-identical to full rows ({exact} seeded leaks), '
           'padding untouched; OFF leaves the plane alone')
 
 
