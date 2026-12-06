@@ -61,6 +61,21 @@ static void record_jpeg(uint32_t component, uint32_t index)
     fm_still_count = n + 1;
 }
 
+/* STALL.TXT test (menu.c settings_load, FUJIMOD\STALL.TXT holding milliseconds, 1..10000): hook B waits that
+ * long and runs NO effects, so a camera run tells whether the length of the stall alone makes the camera
+ * freeze (the effects' 0.5-2.5 s here are the suspect) or whether the effects' work itself does. 0 = off. */
+uint32_t fm_stall_ms;
+extern uint64_t fm_clock_hz;                   /* datestamp.c */
+
+static void stall(uint32_t ms)
+{
+    uint64_t hz = fm_clock_hz ? fm_clock_hz : 10000000u, t0, t;
+    __asm__ volatile("isb; mrs %0, cntvct_el0" : "=r"(t0));
+    do
+        __asm__ volatile("isb; mrs %0, cntvct_el0" : "=r"(t));
+    while (t - t0 < hz / 1000u * ms);
+}
+
 uint64_t fm_still_probe_resize(uint64_t x0, uint64_t x1, uint64_t x2, uint64_t x3,
                                uint64_t x4, uint64_t x5, uint64_t x6, uint64_t x7)
 {
@@ -73,6 +88,16 @@ uint64_t fm_still_probe_resize(uint64_t x0, uint64_t x1, uint64_t x2, uint64_t x
     record('B', 0, 0, (const void *)x1);
     if (busy) {
         fm_trace(FM_EV_FX_SKIPPED, busy, 0);
+        fm_trace(FM_EV_FX, FM_FX_STOCK_RESIZE, 0);
+        uint64_t stock = ((stock8)(uintptr_t)&still_plane_resize)(x0, x1, x2, x3, x4, x5, x6, x7);
+        fm_trace(FM_EV_FX_DONE, FM_FX_STOCK_RESIZE, 0);
+        fm_trace_still_leave('B');
+        return stock;
+    }
+    if (fm_stall_ms) {                         /* STALL.TXT test: the wait alone, no effects */
+        fm_trace(FM_EV_FX, FM_FX_STALL, fm_stall_ms);
+        stall(fm_stall_ms);
+        fm_trace(FM_EV_FX_DONE, FM_FX_STALL, fm_stall_ms);
         fm_trace(FM_EV_FX, FM_FX_STOCK_RESIZE, 0);
         uint64_t stock = ((stock8)(uintptr_t)&still_plane_resize)(x0, x1, x2, x3, x4, x5, x6, x7);
         fm_trace(FM_EV_FX_DONE, FM_FX_STOCK_RESIZE, 0);

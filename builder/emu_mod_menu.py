@@ -1144,6 +1144,15 @@ def xpan_effects_check(uc, call, sym, items, setting, code):
         assert call(sym['fm_still_probe_resize'][0], 1, desc, 2, 3, count=800_000_000) == 0x66
         data = bytes(uc.mem_read(plane, pitch * height))
         return [y for y in range(height) if data[y * pitch:(y + 1) * pitch] != fill], data
+    if 'fm_stall_ms' in sym:                  # STALL.TXT test: the wait only, borders on but not drawn
+        uc.mem_write(sym['fm_stall_ms'][0], struct.pack('<I', 1))
+        rows, _ = run(XPAN, 4, 2)
+        uc.mem_write(sym['fm_stall_ms'][0], bytes(4))
+        assert rows == [], ('STALL mode drew effects', rows[:3])
+        h, trace_rows = emu_ports.fmtrace.parse(bytes(uc.mem_read(sym['fm_trace_log'][0], sym['fm_trace_log'][1])))
+        fx = [(r['event'], r['a']) for r in trace_rows if r['event'] in ('FX', 'FX_DONE')][-4:]
+        assert fx == [('FX', 15), ('FX_DONE', 15), ('FX', 11), ('FX_DONE', 11)], fx
+        print('stall test ok: STALL.TXT waits in hook B, draws nothing, then the stock resize (traced FX 15)')
     rows, data = run(XPAN, 4, 0)                                         # THIN BLACK, 65:24
     assert rows and rows[0] == top and rows[-1] == top + band - 1, (rows[:3], rows[-3:])
     assert len(rows) == band                                              # every band row has its side bars

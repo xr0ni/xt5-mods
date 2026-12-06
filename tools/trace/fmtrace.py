@@ -33,7 +33,7 @@ OFFSET = _offsets()
 
 FX = {1: 'JPEG', 2: 'LUT', 3: 'HALATION', 4: 'LEAKS', 5: 'GRAIN+TONE', 6: 'GRAIN', 7: 'TONE', 8: 'MATTE',
       9: 'BORDERS', 10: 'STAMP', 11: 'stock resize', 12: 'stock JPEG encode', 13: 'stock Exif build',
-      14: 'mods Exif patch'}
+      14: 'mods Exif patch', 15: 'STALL test wait'}
 CARD = {1: 'settings', 2: 'ratio', 3: 'LUT load', 4: 'DIAG.TXT', 5: 'atlas', 6: 'sidecars', 7: 'LUT names',
         8: 'LUTTIME.TXT'}
 OPS = {23: 'MENU', 30: 'BACK'}

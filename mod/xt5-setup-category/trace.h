@@ -65,7 +65,8 @@ enum fm_trace_event { FM_TRACE_EVENTS(FM_TRACE_ENUM) FM_EV_COUNT };
 enum { FM_FX_JPEG = 1, FM_FX_LUT, FM_FX_HALATION, FM_FX_LEAKS, FM_FX_GRAIN_TONE, FM_FX_GRAIN, FM_FX_TONE,
        FM_FX_MATTE, FM_FX_BORDERS, FM_FX_STAMP, FM_FX_STOCK_RESIZE, FM_FX_STOCK_ENCODE,
        FM_FX_EXIF_STOCK,           /* still_exif_build (save stage, after the encodes) */
-       FM_FX_EXIF_PATCH };         /* our Exif edits: b = 1 recipe comment | 2 crop | 4 desqueeze; DONE b = result */
+       FM_FX_EXIF_PATCH,           /* our Exif edits: b = 1 recipe comment | 2 crop | 4 desqueeze; DONE b = result */
+       FM_FX_STALL };              /* STALL.TXT test: hook B waits b ms in place of the effects (still_probe.c) */
 
 /* Card jobs (CARD_* a). */
 enum { FM_CARD_SETTINGS = 1, FM_CARD_RATIO, FM_CARD_LUT, FM_CARD_DIAG, FM_CARD_ATLAS, FM_CARD_SIDECARS,

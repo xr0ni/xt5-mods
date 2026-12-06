@@ -880,6 +880,14 @@ static void settings_load(void)
         if (read_file("USBDEBUG.TXT", t, sizeof t))
             fm_trace_log.usb_debug = 1;
     }
+    {   /* FUJIMOD\STALL.TXT ("2500"): hook B waits that many ms instead of the effects (still_probe.c test). */
+        extern uint32_t fm_stall_ms;
+        char t[8];
+        unsigned n = read_file("STALL.TXT", t, sizeof t), ms = 0;
+        for (unsigned i = 0; i < n && t[i] >= '0' && t[i] <= '9'; ++i)
+            ms = ms * 10 + (unsigned)(t[i] - '0');
+        fm_stall_ms = ms <= 10000 ? ms : 10000;
+    }
     {   /* ASPECT RATIO CUSTOM: FUJIMOD\RATIO.TXT ("2.39:1"); a missing or bad file keeps the default. */
         char t[32];
         uint16_t r[2];
