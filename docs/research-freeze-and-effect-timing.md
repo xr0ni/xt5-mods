@@ -17,6 +17,28 @@ Who writes the two words:
 - `pending` is read back at 0x29541e8 (the handler for msg 0xa005) and in 0x2b73878.
 - Not found yet: the completion event that should move pending 4 to current 4.
 
+## What completes a screen change (disassembly, December 2026)
+
+- `0x1307940` commits the change: prev2 = prev, prev = current, current = pending, pending = 0.
+  - Its only callers are `0x2b8ca98` and `0x1313640`.
+  - `0x378046c` starts as 1 in the image, so it skips the commit only on the first call after boot.
+- The commit is driven by a single **0xa005** message that the ui posts to itself.
+  - The request function `0x2b73878` posts it at `0x2b73a00`, after it sets pending, through `0x12e80ac`. `0x2b77750` can post it too.
+  - Nothing in the recb workers, the media code or the file code sends it.
+  - If the post fails, `0x12e8114` stores the status in 0x2602ae8 and nothing retries.
+- In the ui, 0xa005 is not in machine 0's code chain (`0x2940c94`). So it arrives as the default event 75, whose handler depends on the machine-0 state (u16 0x3ae1988).
+  - In REC (state 3, `0x297af6c`), the handler calls the commit only when gate `0x2b8feb0` passes and the REC screen handler `0x2951554` returns 0x38.
+  - That handler routes 0xa005 into GUI sub-machine 94. It returns 0x38 only when the sub-screen exits.
+  - States 2 and 15 never commit.
+- "Not now" from `0x2b73774` discards the request: pending is not stored and nothing is posted. That case is harmless.
+- **Likely freeze (*inferred*):**
+  1. pending=4 is stored and the one 0xa005 is posted.
+  2. The 0xa005 is handled while the gate or the post-shot GUI state turns it down. A slow save keeps that state up for 0.5–2.5 s longer.
+  3. The message is used up, nothing re-posts it, and pending stays 4.
+- **A second possible mode (unproven):** while byte 0x25e8fb4 is set, the ui defers every message except 0x805d/0x805e into a queue at 0x25e37b0.
+- The hang dump saves all of these words (5c88efd and later). fmhang prints the machine-0 state, its last event, the defer byte and the post status.
+- **Candidate mitigation, not built:** when pending has been nonzero for N seconds with no still in flight, re-post 0xa005 as the ui does (`0x12e80ac(0xa005, 0)`). It needs the call's signature confirmed and a camera test. It must run on the ui task or be a plain mailbox send.
+
 ## Why hook B matters
 
 - `0x2d77734` creates the `recb*` tasks. They share entry 0x2d8c9f0, and each task's id is its message box. When a job is in state 4, the worker runs the step interpreter 0x2d8ba4c.

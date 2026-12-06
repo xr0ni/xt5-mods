@@ -136,6 +136,12 @@ def report(dump, symbols, stacks, out=print, trace=True):
         code = dump.u32(0x25e3760)
         if code is not None:
             out(f'last ui message {code:#x}')
+        # docs/research-freeze-and-effect-timing.md: a screen change commits only on the ui's own 0xa005,
+        # handled as machine 0's default event (75) in the state the machine is in.
+        m0, ev0, defer, post = dump.read(0x3ae1988, 2), dump.read(0x3b3e808, 2), dump.read(0x25e8fb4, 1), dump.u32(0x2602ae8)
+        if m0 and ev0 and defer and post is not None:
+            out(f'ui machine 0: state {struct.unpack("<H", m0)[0]}, last event {struct.unpack("<H", ev0)[0]}; '
+                f'defer-mode byte {defer[0]}; last 0xa005 post status {post:#x} (0 ok)')
     media = dump.read(MEDIA_TABLE, 0xd0)
     if media:
         for s in range(2):

@@ -126,7 +126,11 @@ static void build(uint32_t reason)
     put(&h, sizeof h);
     region((uint64_t)(uintptr_t)&fm_trace_log, sizeof fm_trace_log, TAG_TRACE);
     region(UI_WORDS - 0x100, 0x600, TAG_MEMORY);   /* mode block: current/prev/pending/target at +0x118..+0x12c */
-    region(UI_EVENT, 0x80, TAG_MEMORY);            /* ui message: code, length, payload */
+    region(UI_EVENT, 0x100, TAG_MEMORY);           /* ui message (code, length, payload) and the deferred queue +0x50 */
+    region(0x2602a00u, 0x100, TAG_MEMORY);         /* +0xe8: status of the ui's own 0xa005 post (0x12e8114); slot states */
+    region(0x3ae1900u, 0x100, TAG_MEMORY);         /* ui state machines: u16 state per machine, machine 0 at +0x88 */
+    region(0x3b3e800u, 0x100, TAG_MEMORY);         /* ui state machines: u16 event per machine at +0x08 */
+    region(0x25e8f80u, 0x80, TAG_MEMORY);          /* +0x34: byte that makes the ui defer all but 0x805d/0x805e */
     region(0x3780400u, 0x100, TAG_MEMORY);         /* +0x6c: flag the screen-change commit 0x2b8ca98 tests */
     region(0x25bb400u, 0x100, TAG_MEMORY);         /* +0x78, +0x95: words the commit paths test */
     region(MEDIA_TABLE, 0xd0, TAG_MEMORY);
