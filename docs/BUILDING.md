@@ -44,6 +44,13 @@ and `FUJIMOD/XCAPE.BIN` to the SD card root.
    number of bytes, so boot time is unchanged (and the blanked ranges are not the recipe's
    flash-reloaded extents).
 
+> **What boots on our X-T5 (December 2026, macOS build):** the startup pair made by current FujiMod
+> `main` (`fujimod-sd-card sd-boot-v1-startup xt5-431 DAT DIR`, a 141,824-byte `marble_init.bin`, stock
+> `ffboot.bin` CRC 0x8730fb54) built with `XCAPE_LEAN=1` reproduces the v1.0 release card byte for byte
+> and boots. The emulator reports `lean loader runs: 4 ... read 12.1 MB`. The older x70view `card-fcb`
+> pair (request ABI 1) gave a black screen until a battery pull on the same camera. So the warning above
+> may only apply to the older loader. Compare your card against the release before copying it.
+
 > No compiled binaries ship in git (firmware-derived binaries are kept out on purpose; see
 > `.gitignore`). A **release** also carries the three ready-to-copy files for people who don't want to
 > build.
