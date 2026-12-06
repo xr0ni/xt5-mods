@@ -124,6 +124,7 @@ int fm_fs_unlink(const char *path);
 int fm_fs_mkdir(const char *path);
 
 /* Hang dump (hangdump.c): writes FUJIMOD\HANG.BIN when the camera looks frozen; called on every key press. */
+extern volatile bool fm_trace_fs_mute;
 void fm_hang_key(unsigned code, unsigned phase);
 uint32_t fm_hang_build(void *buf, uint32_t cap, uint32_t reason);   /* the dump into memory (emulator) */
 #endif

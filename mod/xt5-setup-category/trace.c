@@ -32,8 +32,12 @@ static uint64_t rate(void)
 #define L fm_trace_log
 #define ATOMIC(field) ((volatile atomic_uint *)&(field))
 
+volatile bool fm_trace_fs_mute;                    /* hangdump.c: its own file writes would push the history out */
+
 void fm_trace(unsigned event, uint32_t a, uint32_t b)
 {
+    if (fm_trace_fs_mute && event >= FM_EV_FS_OPEN && event <= FM_EV_FS_MKDIR_DONE)
+        return;
     uint32_t n = atomic_fetch_add_explicit(ATOMIC(L.next), 1, memory_order_relaxed);
     if (n == 0)                                    /* first event of this power-on */
         L.hz = rate();

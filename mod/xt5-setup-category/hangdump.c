@@ -172,8 +172,13 @@ __attribute__((used, retain)) uint32_t fm_hang_build(void *buf, uint32_t cap, ui
 
 static void dump(uint32_t reason)
 {
-    static const char dir[] = "A:\\FUJIMOD", path[] = "A:\\FUJIMOD\\HANG.BIN";
+    /* The automatic dump (reason 1) comes once per power-on to HANG.BIN: the first holds the moments before
+     * the freeze in its trace (camera run 11: a dump a minute overwrote it with later copies). BACK x5
+     * writes HANGB.BIN. The dump's own file events are not traced, for the same reason. */
+    static const char dir[] = "A:\\FUJIMOD", path_auto[] = "A:\\FUJIMOD\\HANG.BIN", path_back[] = "A:\\FUJIMOD\\HANGB.BIN";
+    const char *path = reason == 1 ? path_auto : path_back;
     fm_trace(FM_EV_HANG_DUMP, reason, 0);
+    fm_trace_fs_mute = true;
     fm_fs_mkdir(dir);
     for (unsigned n = 0; n < 32 && !fm_fs_unlink(path); ++n)
         ;                                /* create mode adds an entry even when the name exists */
@@ -189,6 +194,7 @@ static void dump(uint32_t reason)
             out.failed = 3;
     }
     out.fd = -1;
+    fm_trace_fs_mute = false;
     ++fm_hang_dumps;
     fm_hang_last_bytes = out.total, fm_hang_last_result = (uint32_t)out.failed;
     fm_trace(FM_EV_HANG_DUMP_DONE, (uint32_t)out.failed, out.total);
@@ -198,6 +204,7 @@ static void dump(uint32_t reason)
 void fm_hang_key(unsigned code, unsigned phase)
 {
     static uint64_t pending_since, last_dump, presses[PRESSES];
+    static bool auto_done;
     if (phase != 0)
         return;
     uint64_t t = ticks(), hz = rate();
@@ -219,6 +226,8 @@ void fm_hang_key(unsigned code, unsigned phase)
         if (presses[0] && t - presses[0] < 4 * hz)
             reason = 2;
     }
+    if (reason == 1 && auto_done)
+        reason = 0;
     if (!reason || (last_dump && t - last_dump < 60 * hz))
         return;
     uint64_t still = fm_trace_log.still_last;
@@ -226,6 +235,8 @@ void fm_hang_key(unsigned code, unsigned phase)
     if (fm_card_busy() && !stuck_still)
         return;
     last_dump = t;
+    if (reason == 1)
+        auto_done = true;
     for (unsigned i = 0; i < PRESSES; ++i)
         presses[i] = 0;
     dump(reason);

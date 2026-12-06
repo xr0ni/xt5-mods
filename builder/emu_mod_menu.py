@@ -566,21 +566,37 @@ def hang_check(uc, call, sym):
     fresh()
     for _ in range(5):
         key(0x9)
-    assert dumps() == d0 + 1 and paths and paths[-1] == 'A:\\FUJIMOD\\HANG.BIN', (dumps(), paths)
+    assert dumps() == d0 + 1 and paths and paths[-1] == 'A:\\FUJIMOD\\HANGB.BIN', (dumps(), paths)
     result = struct.unpack('<I', uc.mem_read(sym['fm_hang_last_result'][0], 4))[0]
     assert result == 2, result                            # the stubbed open fails: nothing written, no crash
     for _ in range(5):
         key(0x9)
     assert dumps() == d0 + 1, 'second hang dump within a minute'
+    # Automatic: a key press with a stock request pending over 15 s writes HANG.BIN, once per power-on.
+    def stuck():                                         # pending since tick 1, no dump yet
+        fresh()
+        uc.mem_write(sym['fm_hang_key.pending_since'][0], struct.pack('<Q', 1))
+    uc.mem_write(0x25F4F24, struct.pack('<I', 4))
+    stuck()
+    key(0x300E)
+    assert dumps() == d0 + 2 and paths[-1] == 'A:\\FUJIMOD\\HANG.BIN', (dumps(), paths)
+    stuck()
+    key(0x300E)
+    assert dumps() == d0 + 2, 'a second automatic dump in one power-on would overwrite the first'
+    uc.mem_write(0x25F4F24, struct.pack('<I', 0))
     uc.mem_write(CURSOR + 0x1AB8, struct.pack('<I', 1))
     uc.hook_del(hook)
     h, rows = emu_ports.fmtrace.parse(bytes(uc.mem_read(trace_base, sym['fm_trace_log'][1])))
     events = [r['event'] for r in rows]
     assert 'HANG_DUMP' in events and 'HANG_DUMP_DONE' in events, events[-12:]
+    last = len(events) - 1 - events[::-1].index('HANG_DUMP')
+    assert not any(e.startswith('FS_') for e in events[last:events.index('HANG_DUMP_DONE', last)]), \
+        f'the dump traced its own file calls: {events[last:last + 8]}'
     for a, b in saved.items():
         uc.mem_write(a, b)
     print(f'hang dump ok: 3 fake tasks, box, card slots and the trace saved in {size} bytes and decoded '
-          '(fmhang.py); BACK x5 writes A:\\FUJIMOD\\HANG.BIN, not during a still, once a minute')
+          '(fmhang.py); BACK x5 writes HANGB.BIN, not during a still, once a minute; a stuck request writes '
+          'HANG.BIN once per power-on; the dump traces none of its own file calls')
 
 
 def nr_check(uc, call, sym, items):

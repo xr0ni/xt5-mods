@@ -167,7 +167,9 @@ def report(dump, symbols, stacks, out=print, trace=True):
             v = struct.unpack_from('<Q', data, o)[0]
             if symbols.is_return(v):
                 rets.append(f'{v:#x} {symbols.name(v)}')
-        out(f'== {t["name"]} (sp {t["sp"]:#x}, {len(rets)} return addresses)')
+        stale = ' -- READY/running when the dump was made (ui runs our input hook): this stack is from its last switch, not now' \
+            if t['state'] == 0 else ''
+        out(f'== {t["name"]} (sp {t["sp"]:#x}, {len(rets)} return addresses){stale}')
         for r in rets[:14]:
             out('    ' + r)
 

@@ -33,11 +33,13 @@ If the camera does not answer over USB at all, the USB task is stuck too; that i
 Some freezes (a screen change that never completes) leave the camera unreachable over USB. The keys still
 reach the mods, though, so they can save the state to the card instead (`hangdump.c`):
 
-- **automatically**, on any key press once a stock screen change has been pending for over 15 s;
+- **automatically**, on any key press once a stock screen change has been pending for over 15 s. This writes
+  `HANG.BIN` once per power-on, so the first dump is kept: its trace still covers the moments before the freeze;
 - **on request**: press **BACK five times within 4 s** on the frozen camera (outside the MODS menu and the
-  stock MENU, where BACK is navigation).
+  stock MENU, where BACK is navigation). This writes `HANGB.BIN`.
 
-It is never written while a photo is being processed or within 10 s of one, and at most once a minute. Wait a
+It is never written while a photo is being processed or within 10 s of one, and at most once a minute. The
+dump's own file calls are not traced (camera run 11: a dump a minute filled the 384-entry ring with them). Wait a
 couple of seconds for the card lamp, then pull the battery and read the card:
 
 ```sh
@@ -47,7 +49,8 @@ python tools/trace/fmhang.py /Volumes/<card>/FUJIMOD/HANG.BIN
 `HANG.BIN` holds raw memory regions: the trace ring, the stock UI words, the card slot table, the stock
 message boxes, and every ThreadX task's control block, name and top of stack (about 200 KB). The decoder prints
 the trace report, the UI state, the tasks and their stacks. Stacks hold stale return addresses too; trust the
-innermost frames.
+innermost frames. The `ui` task runs the mods' input hook, so it is READY in every dump and its saved stack
+is from its last task switch: say nothing from it.
 
 ## Reading the report
 
