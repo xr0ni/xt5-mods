@@ -125,8 +125,10 @@ static void build(uint32_t reason)
     put(&r, sizeof r);
     put(&h, sizeof h);
     region((uint64_t)(uintptr_t)&fm_trace_log, sizeof fm_trace_log, TAG_TRACE);
-    region(UI_WORDS, 0x40, TAG_MEMORY);
-    region(UI_EVENT, 0x10, TAG_MEMORY);
+    region(UI_WORDS - 0x100, 0x600, TAG_MEMORY);   /* mode block: current/prev/pending/target at +0x118..+0x12c */
+    region(UI_EVENT, 0x80, TAG_MEMORY);            /* ui message: code, length, payload */
+    region(0x3780400u, 0x100, TAG_MEMORY);         /* +0x6c: flag the screen-change commit 0x2b8ca98 tests */
+    region(0x25bb400u, 0x100, TAG_MEMORY);         /* +0x78, +0x95: words the commit paths test */
     region(MEDIA_TABLE, 0xd0, TAG_MEMORY);
     region(BOX_TABLE, 8 * MAX_BOXES, TAG_MEMORY);
     for (unsigned i = 0; i < MAX_BOXES; ++i) {

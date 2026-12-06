@@ -472,7 +472,7 @@ def hang_check(uc, call, sym):
     import fmhang
     from unicorn import UC_HOOK_CODE
     for page, size in ((0x5F000, 0x1000), (0x63000, 0x1000), (0x2528000, 0x1000), (0x25E3000, 0x2000),
-                       (0x25F4000, 0x1000), (0xF000000, 0x40000)):
+                       (0x25F4000, 0x1000), (0x25F5000, 0x1000), (0x25BB000, 0x1000), (0x3780000, 0x1000), (0xF000000, 0x40000)):
         try:
             uc.mem_map(page, size)
         except UcError:
@@ -497,6 +497,8 @@ def hang_check(uc, call, sym):
     struct.pack_into('<III', media, 0x68 + 0x48, 1, 0x42, 2)
     uc.mem_write(0x2528000, bytes(media))
     uc.mem_write(0x25F4F18, struct.pack('<I', 3)); uc.mem_write(0x25F4F24, struct.pack('<I', 4))
+    uc.mem_write(0x25F4F1C, struct.pack('<I', 4)); uc.mem_write(0x25F4F2C, struct.pack('<I', 6))
+    uc.mem_write(0x378046C, struct.pack('<I', 1)); uc.mem_write(0x25E3760, struct.pack('<I', 0x804D))
 
     out, cap = base + 0x10000, 0x30000
     size = call(sym['fm_hang_build'][0], out, cap, 2) & 0xFFFFFFFF
@@ -516,6 +518,8 @@ def hang_check(uc, call, sym):
     fmhang.report(dump, fmhang.Symbols(fmhang.SYMBOLS, None), 'all', out=lines.append, trace=False)
     text = '\n'.join(lines)
     assert 'card slot 1: drive A state 4 (60.5 GB)' in text and 'pending request 4' in text, text[:600]
+    assert 'previous 4' in text and 'target 6' in text and 'commit flag 0x378046c = 1' in text, text[:600]
+    assert 'last ui message 0x804d' in text, text[:600]
     assert '== ui (sp' in text and '0x2c78fd4' in text, text
 
     # Trigger: BACK x5. Opens are stubbed to fail, so the dump stops at the open (result 2). The path is

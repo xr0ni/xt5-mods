@@ -124,8 +124,18 @@ def report(dump, symbols, stacks, out=print, trace=True):
         fmtrace.report(h, rows)
     ui = dump.read(0x25f4f00, 0x40)
     if ui:
-        mode, pending = struct.unpack_from('<I', ui, 0x18)[0], struct.unpack_from('<I', ui, 0x24)[0]
-        out(f'\nstock UI: ui_mode {mode} (3 REC, 4 PLAY), pending request {pending} (0 none)')
+        mode, prev, pending = (struct.unpack_from('<I', ui, o)[0] for o in (0x18, 0x1c, 0x24))
+        line = f'\nstock UI: ui_mode {mode} (3 REC, 4 PLAY), previous {prev}, pending request {pending} (0 none)'
+        target = dump.u32(0x25f4f2c)
+        if target is not None:
+            line += f', target {target}'
+        flag = dump.u32(0x378046c)
+        if flag is not None:
+            line += f'; commit flag 0x378046c = {flag}'
+        out(line)
+        code = dump.u32(0x25e3760)
+        if code is not None:
+            out(f'last ui message {code:#x}')
     media = dump.read(MEDIA_TABLE, 0xd0)
     if media:
         for s in range(2):
