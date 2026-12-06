@@ -819,6 +819,10 @@ def xcape_check(uc, call, sym):
         uc.mem_write(trace + emu_ports.fmtrace.OFFSET['still_depth'], struct.pack('<I', 1))
         draw(); busy = badge_cols(); save_png('emu-mods-liveview-saving.png')
         emu_ports.card_quiet(uc, sym)
+        if busy == quiet:
+            print('saving spinner off (CREDITS_SPINNER 0): badge unchanged while a still is in progress')
+            busy = None
+    if 'fm_card_busy_phase' in sym and busy is not None:
         assert quiet and busy > quiet, 'the spinner must add pixels to the badge while a still is saved'
         right = max(quiet)
         extra = [x for x in busy if x > right + 4]

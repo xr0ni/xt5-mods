@@ -25,6 +25,9 @@ enum { CURSOR_ACTIVE = 0x1ab8 };
 #define SHADOW  FM_OSD_RGBA(0, 0, 0, 0xc0)
 #define PLATE   FM_OSD_RGBA(0, 0, 0, 0x80)
 
+#ifndef CREDITS_SPINNER
+#define CREDITS_SPINNER 0       /* OFF for the camera A/B test: runs 6-9 (spinner builds) froze after a shot */
+#endif
 #define SPIN_STEPS 8u           /* dots in the ring */
 #define SPIN_RATE  10u          /* steps a second */
 
@@ -139,7 +142,7 @@ void fm_credits_draw(const struct fm_osd *osd)
     int bottom = CREDITS_VER[0] ? vy + (int)(small.h * scale) : y + (int)(main.h * scale);
     int pad = (int)(4 * scale);
     unsigned phase = 0;
-    bool saving = fm_card_busy_phase(SPIN_RATE, &phase);
+    bool saving = CREDITS_SPINNER && fm_card_busy_phase(SPIN_RATE, &phase);
     unsigned spin = (unsigned)(bottom - y);                 /* the ring is as tall as the text block */
     int spin_x = x + (int)w + 2 * pad;
     unsigned plate_w = saving ? w + 2u * (unsigned)pad + spin : w;
