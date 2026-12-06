@@ -722,6 +722,7 @@ void fm_input_hook(void)
         fm_trace(FM_EV_KEY, code, phase);     /* trace.h: input still arriving (key_last stops when it does) */
     fm_trace_log.key_last = fm_trace_log.now;
     ++fm_trace_log.keys;
+    fm_hang_key(code, phase);                 /* hangdump.c: save the camera state if it looks frozen */
     fm_card_flush();                          /* postponed settings/LUT card work, once the still is saved */
 
     if (!fm_xcape_on) {

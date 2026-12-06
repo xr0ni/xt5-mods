@@ -9,6 +9,7 @@
   ],
   "sources": [
     "trace.c",
+    "hangdump.c",
     "scratch.c",
     "items.c",
     "menu.c",

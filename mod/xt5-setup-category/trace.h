@@ -53,7 +53,9 @@
     X(XC_REFUSED)      /* MODS push ignored while busy: a = why (1 card busy, 2 stock pending), b = pending */ \
     X(FX_SKIPPED)      /* a still's effects skipped: the previous still was still encoding, a = depth */ \
     X(RECIPE_APPLY)    /* recipe applied live (camera property writes + preview refresh): a = writes */ \
-    X(RECIPE_APPLY_DONE)
+    X(RECIPE_APPLY_DONE) \
+    X(HANG_DUMP)       /* hang dump to the card started (hangdump.c): a = reason (1 stuck UI request, 2 BACK x5) */ \
+    X(HANG_DUMP_DONE)  /* a = 0 written / nonzero failed, b = bytes */
 
 #define FM_TRACE_ENUM(name) FM_EV_##name,
 enum fm_trace_event { FM_TRACE_EVENTS(FM_TRACE_ENUM) FM_EV_COUNT };
@@ -119,4 +121,8 @@ int fm_fs_write(int fd, unsigned size, const void *buffer, unsigned *done);
 int fm_fs_close(int fd);
 int fm_fs_unlink(const char *path);
 int fm_fs_mkdir(const char *path);
+
+/* Hang dump (hangdump.c): writes FUJIMOD\HANG.BIN when the camera looks frozen; called on every key press. */
+void fm_hang_key(unsigned code, unsigned phase);
+uint32_t fm_hang_build(void *buf, uint32_t cap, uint32_t reason);   /* the dump into memory (emulator) */
 #endif

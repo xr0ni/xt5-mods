@@ -262,6 +262,8 @@ def main():
             opens[0] += 1
         uc.hook_add(UC_HOOK_CODE, count_open, begin=0x1122a60, end=0x1122a60)   # stub fs_file_open
         emu_ports.trace_check(uc, call, sym, lambda: opens[0])
+    if 'fm_hang_build' in sym:                    # hang dump to the card
+        hang_check(uc, call, sym)
     if 'fm_desqueeze_resample' in sym:
         desqueeze_check(uc, call, sym)
     if 'fm_focal_marker' in sym:
@@ -461,6 +463,116 @@ def stamp_check(uc, call, sym, items):
             os.path.join(os.environ['EMU_DUMP_DIR'], 'date-stamp-orange.png'))
     call(APPLY, 0xE02 + stamp, 0)
     print(f'stamp ok: drawn bottom right ({len(changed)} words, rows {min(ys)}..{max(ys)}); OFF leaves the plane alone')
+
+
+def hang_check(uc, call, sym):
+    r"""Hang dump (hangdump.c): the dump of a fake ThreadX task list decodes back exactly (tools/trace/fmhang.py),
+    and BACK x5 writes FUJIMOD\HANG.BIN only when no still is being saved, at most once a minute."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tools', 'trace'))
+    import fmhang
+    from unicorn import UC_HOOK_CODE
+    for page, size in ((0x5F000, 0x1000), (0x63000, 0x1000), (0x2528000, 0x1000), (0x25E3000, 0x2000),
+                       (0x25F4000, 0x1000), (0xF000000, 0x40000)):
+        try:
+            uc.mem_map(page, size)
+        except UcError:
+            pass
+    saved = {a: bytes(uc.mem_read(a, n)) for a, n in ((0x5F338, 8), (0x5F348, 4), (0x630B0, 0x200), (0x2528000, 0xD0))}
+    base, names = 0xF000000, ['ui       ', 'reccont  ', 'rmbMedia ']
+    threads = [base + i * 0x200 for i in range(3)]
+    for i, t in enumerate(threads):
+        name, stack = base + 0x1000 + i * 0x20, base + 0x2000 + i * 0x1000
+        sp, end = stack + 0x800, stack + 0xFFF
+        tcb = bytearray(0x158)
+        struct.pack_into('<Q', tcb, 8, sp); struct.pack_into('<Q', tcb, 24, end)
+        struct.pack_into('<Q', tcb, 64, name); struct.pack_into('<II', tcb, 72, 6, 3)
+        struct.pack_into('<Q', tcb, 240, threads[(i + 1) % 3])
+        uc.mem_write(t, bytes(tcb)); uc.mem_write(name, names[i].encode() + b'\0')
+        uc.mem_write(sp, struct.pack('<QQ', 0x2C78FD4, 0x14C71DC) + bytes([i]) * 0x7F0)
+    uc.mem_write(0x5F338, struct.pack('<Q', threads[0])); uc.mem_write(0x5F348, struct.pack('<I', 3))
+    uc.mem_write(0x630B0, struct.pack('<Q', base + 0xA000) + bytes(0x1F8))
+    uc.mem_write(base + 0xA000, bytes(0x28) + struct.pack('<Q', threads[0] + 0x1D8) + bytes(8))
+    media = bytearray(0xD0)
+    struct.pack_into('<III', media, 0x48, 4, 0x41, 1); struct.pack_into('<I', media, 0x60, 0x070B37C0)
+    struct.pack_into('<III', media, 0x68 + 0x48, 1, 0x42, 2)
+    uc.mem_write(0x2528000, bytes(media))
+    uc.mem_write(0x25F4F18, struct.pack('<I', 3)); uc.mem_write(0x25F4F24, struct.pack('<I', 4))
+
+    out, cap = base + 0x10000, 0x30000
+    size = call(sym['fm_hang_build'][0], out, cap, 2) & 0xFFFFFFFF
+    assert 0 < size <= cap, size
+    dump = fmhang.Dump(bytes(uc.mem_read(out, size)))
+    assert not dump.truncated and dump.header[0] == b'FMHANG\x00\x01' and dump.header[2] == 2, dump.header
+    got = dump.threads()
+    assert [t['name'] for t in got] == [n.strip() for n in names], got
+    for i, t in enumerate(got):
+        stack = next(d for a, d, tag in dump.regions if tag == 5 and a == t['sp'])
+        assert len(stack) == 0x600 and stack[16:] == bytes([i]) * 0x5F0, (i, len(stack))
+    assert dump.read(base + 0xA000 + 0x28, 8) == struct.pack('<Q', threads[0] + 0x1D8), 'box 1 not saved'
+    assert dump.u32(0x25F4F24) == 4 and dump.u32(0x2528000 + 0x60) == 0x070B37C0
+    trace = next(d for a, d, tag in dump.regions if tag == 1)
+    assert trace[:7] == b'FMTRACE', trace[:8]
+    lines = []
+    fmhang.report(dump, fmhang.Symbols(fmhang.SYMBOLS, None), 'all', out=lines.append, trace=False)
+    text = '\n'.join(lines)
+    assert 'card slot 1: drive A state 4 (60.5 GB)' in text and 'pending request 4' in text, text[:600]
+    assert '== ui (sp' in text and '0x2c78fd4' in text, text
+
+    # Trigger: BACK x5. Opens are stubbed to fail, so the dump stops at the open (result 2). The path is
+    # read at our fm_fs_open wrapper's entry (at the stock stub, x0 already holds its result).
+    paths = []
+
+    def on_open(uc_, address, size_, data):
+        x0, text = uc_.reg_read(UC_ARM64_REG_X0), b''
+        while len(text) < 64:
+            c = bytes(uc_.mem_read(x0 + len(text), 1))
+            if c == b'\0':
+                break
+            text += c
+        paths.append(text.decode('latin1'))
+    hook = uc.hook_add(UC_HOOK_CODE, on_open, begin=sym['fm_fs_open'][0], end=sym['fm_fs_open'][0])
+    uc.mem_write(0x25F4F24, struct.pack('<I', 0))
+
+    def key(code):
+        uc.mem_write(0x25E3760, struct.pack('<I', code)); uc.mem_write(0x25E3768, struct.pack('<H', 0))
+        call(sym['fm_input_hook'][0])
+    dumps = lambda: struct.unpack('<I', uc.mem_read(sym['fm_hang_dumps'][0], 4))[0]
+    trace_base = sym['fm_trace_log'][0]
+    def fresh():                                         # forget earlier checks' BACK presses and dumps
+        for nm in ('fm_hang_key.last_dump', 'fm_hang_key.presses', 'fm_hang_key.pending_since'):
+            uc.mem_write(sym[nm][0], bytes(sym[nm][1]))
+    fresh()
+    d0 = dumps()
+    uc.mem_write(CURSOR + 0x1AB8, struct.pack('<I', 0)); uc.mem_write(sym['fm_xcape_on'][0], bytes(4))
+    call(sym['fm_trace_still_enter'][0], ord('B'), 0)    # a still in progress, entered just now
+    for _ in range(5):
+        key(0x9)
+    assert dumps() == d0 and not any('HANG' in p for p in paths), 'hang dump during a still'
+    call(sym['fm_trace_still_leave'][0], ord('B'))
+    emu_ports.card_quiet(uc, sym)
+    uc.mem_write(CURSOR + 0x1AB8, struct.pack('<I', 1))     # stock MENU open: BACK is navigation
+    for _ in range(5):
+        key(0x9)
+    assert dumps() == d0, 'hang dump from BACK presses in the stock MENU'
+    uc.mem_write(CURSOR + 0x1AB8, struct.pack('<I', 0))
+    fresh()
+    for _ in range(5):
+        key(0x9)
+    assert dumps() == d0 + 1 and paths and paths[-1] == 'A:\\FUJIMOD\\HANG.BIN', (dumps(), paths)
+    result = struct.unpack('<I', uc.mem_read(sym['fm_hang_last_result'][0], 4))[0]
+    assert result == 2, result                            # the stubbed open fails: nothing written, no crash
+    for _ in range(5):
+        key(0x9)
+    assert dumps() == d0 + 1, 'second hang dump within a minute'
+    uc.mem_write(CURSOR + 0x1AB8, struct.pack('<I', 1))
+    uc.hook_del(hook)
+    h, rows = emu_ports.fmtrace.parse(bytes(uc.mem_read(trace_base, sym['fm_trace_log'][1])))
+    events = [r['event'] for r in rows]
+    assert 'HANG_DUMP' in events and 'HANG_DUMP_DONE' in events, events[-12:]
+    for a, b in saved.items():
+        uc.mem_write(a, b)
+    print(f'hang dump ok: 3 fake tasks, box, card slots and the trace saved in {size} bytes and decoded '
+          '(fmhang.py); BACK x5 writes A:\\FUJIMOD\\HANG.BIN, not during a still, once a minute')
 
 
 def nr_check(uc, call, sym, items):
