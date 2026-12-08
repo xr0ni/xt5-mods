@@ -791,13 +791,17 @@ def xcape_check(uc, call, sym):
     uc.mem_write(0x25F4F18, struct.pack('<II', 3, 0) + struct.pack('<I', 0))   # REC, pending 0
     emu_ports.card_quiet(uc, sym)
     w32('fm_xcape_on', 0); w32('fm_osd_frames', 0) if 'fm_osd_frames' in sym else None
-    if 'fm_trace_log' in sym:                         # busy: the push is consumed and the menu stays shut
+    if 'fm_trace_log' in sym:                         # MODS makes no stock UI request now: it opens even while busy
         trace = sym['fm_trace_log'][0]
         uc.mem_write(0x25F4F24, struct.pack('<I', 4))                       # a stock UI request pending
-        assert key(0x44) == 0 and r32('fm_xcape_on') == 0, 'MODS opened with a stock UI request pending'
+        assert key(0x44) == 0 and r32('fm_xcape_on') == 1, 'MODS must open (no stock MENU) with a request pending'
+        assert key(0x44) == 0 and r32('fm_xcape_on') == 0, 'and close again'
         uc.mem_write(0x25F4F24, struct.pack('<I', 0))
         uc.mem_write(trace + emu_ports.fmtrace.OFFSET['still_depth'], struct.pack('<I', 1))   # still in progress
-        assert key(0x44) == 0 and r32('fm_xcape_on') == 0, 'MODS opened during a still'
+        assert key(0x44) == 0 and r32('fm_xcape_on') == 1, 'MODS must open during a still'
+        uc.mem_write(0x25F4F18, struct.pack('<I', 4))                       # playback while open: MODS closes
+        assert key(0x3) == 3 and r32('fm_xcape_on') == 0, 'leaving live view must close MODS and pass the key'
+        uc.mem_write(0x25F4F18, struct.pack('<I', 3))
         emu_ports.card_quiet(uc, sym)
     uc.mem_write(0x25F4F18, struct.pack('<I', 4))                           # PLAY: the push is stock's
     ev = key(0x44)
@@ -811,8 +815,8 @@ def xcape_check(uc, call, sym):
     assert r32('fm_xcape_on') == 0 and ev == 0, ('front-dial push again must close it', ev)
     ev = key(0x1)
     assert r32('fm_xcape_on') == 0 and ev == 1, ('MENU must pass through to the stock menu', ev)
-    print('mods menu open ok: front-dial push opens + closes (consumed), ignored while a still is saved or a stock '
-          'UI request is pending, left to stock in playback; MENU passes through to stock')
+    print('mods menu open ok: front-dial push opens + closes (consumed) with no stock MENU/BACK, also while busy; '
+          'left to stock in playback, closes when live view is left; MENU passes through to stock')
 
     item_value = sym['fm_item_value'][0]
     w32('fm_xcape_on', 1)
@@ -836,7 +840,7 @@ def xcape_check(uc, call, sym):
     key(0x46)
     assert r32('fm_xc_tab') == 3, 'front dial must switch tabs'
     ev = key(0x9)
-    assert r32('fm_xcape_on') == 0 and ev == 0x9, 'BACK must close the menu and pass through to close the stock menu'
+    assert r32('fm_xcape_on') == 0 and ev == 0, 'BACK must close MODS and be consumed (no stock menu under it)'
     print('mods menu input ok: rows, value step, list keep, tab bar, front dial tabs, BACK closes')
 
     # CUSTOM aspect ratio: list -> Custom opens the digit editor; digits edit; OK stores; BACK cancels.

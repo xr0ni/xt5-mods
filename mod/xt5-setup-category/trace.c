@@ -156,8 +156,10 @@ static void find_writers(void)
 
 void fm_save_watch(void)
 {
-    if (!writers_found)
-        find_writers();
+    static uint32_t tries;
+    if (!writer[0] || !writer[1] || !writer[2] || !writer[3])
+        if (!writers_found || (++tries & 63) == 0)   /* tasks created after boot: search again now and then */
+            find_writers();
     uint32_t busy = 0, states = 0;
     for (unsigned k = 0; k < 4; ++k) {
         uint32_t st = writer[k] ? *(const volatile uint32_t *)(writer[k] + 76) : 0xff;
