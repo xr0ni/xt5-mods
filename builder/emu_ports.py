@@ -706,6 +706,41 @@ def fx_profile(uc, call, sym, apply, setting, set_rows, desc, plane):
     print(f'  total          {sum(n for _, n, _ in out) / px:8.1f} instr/px')
 
 
+def card_signal_check(uc, call, sym):
+    """Card guard (trace.c): after a still, busy until a slot's free count changes after the last still step
+    and settles FM_CARD_SETTLE_MS; a change before the step does not count; no change: the 10 s cap."""
+    if 'fm_card_busy_at' not in sym:
+        return
+    base = sym['fm_trace_log'][0]
+    hz = struct.unpack('<Q', uc.mem_read(sym['fm_clock_hz'][0], 8))[0] or 10_000_000
+    ms = hz // 1000
+    busy = lambda t: call(sym['fm_card_busy_at'][0], t) & 0xFF == 1
+    changed = lambda t: uc.mem_write(sym['fm_card_free_changed'][0], struct.pack('<Q', t))
+    def still(t):
+        uc.mem_write(base + fmtrace.OFFSET['still_depth'], bytes(4))
+        uc.mem_write(base + fmtrace.OFFSET['still_last'], struct.pack('<Q', t))
+    T = 5_000_000_000
+    changed(T - 50 * ms)                           # a change before the still step: not this photo
+    still(T)
+    assert busy(T + 1 * ms) and busy(T + 2000 * ms), 'released with no change after the still'
+    changed(T + 400 * ms)                          # the file reached the card
+    assert busy(T + 900 * ms) and busy(T + 1399 * ms), 'released before the count settled'
+    assert not busy(T + 1400 * ms) and not busy(T + 1500 * ms), 'not released 1 s after the change'
+    uc.mem_write(base + fmtrace.OFFSET['still_depth'], struct.pack('<I', 1))
+    assert busy(T + 1600 * ms), 'not busy while a still is processed'
+    T2 = T + 20_000 * ms
+    still(T2)                                      # the next photo, no change seen: the 10 s cap
+    assert busy(T2 + 100 * ms) and busy(T2 + 9_999 * ms) and not busy(T2 + 10_000 * ms), '10 s cap'
+    T3 = T2 + 20_000 * ms
+    still(T3)                                      # RAW then JPEG: a second change restarts the settle
+    changed(T3 + 300 * ms)
+    changed(T3 + 1_200 * ms)
+    assert busy(T3 + 1_500 * ms) and not busy(T3 + 2_200 * ms), 'second file did not restart the settle'
+    card_quiet(uc, sym)
+    print('card signal ok: busy until the free count changes after the still and settles 1 s (a second file '
+          'restarts it, an earlier change does not count), 10 s cap without a change')
+
+
 def trace_check(uc, call, sym, fs_opens):
     """Hang trace + card guard (trace.c). fs_opens() counts calls of the stock file-open wrapper."""
     base, size = sym['fm_trace_log']

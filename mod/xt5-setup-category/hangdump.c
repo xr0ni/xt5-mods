@@ -7,7 +7,7 @@
  *   - automatically, when a stock screen-change request (0x25f4f24) has been pending for over 15 s;
  *   - on request, when BACK is pressed 5 times within 4 s (a freeze with nothing pending, camera run 9).
  *
- * Never while a still is processed or within FM_CARD_QUIET_SECONDS of one (unless a still hook has been
+ * Never while a still is processed or the card guard holds after one (unless a still hook has been
  * in progress for 30 s: then that hook is what is stuck), and at most once a minute.
  *
  * The file, A:\FUJIMOD\HANG.BIN, is a list of raw memory regions, each {u64 address, u32 length, u32 tag}

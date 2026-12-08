@@ -267,6 +267,7 @@ def main():
             opens[0] += 1
         uc.hook_add(UC_HOOK_CODE, count_open, begin=0x1122a60, end=0x1122a60)   # stub fs_file_open
         emu_ports.trace_check(uc, call, sym, lambda: opens[0])
+        emu_ports.card_signal_check(uc, call, sym)
     if 'fm_hang_build' in sym:                    # hang dump to the card
         hang_check(uc, call, sym)
     if 'fm_desqueeze_resample' in sym:

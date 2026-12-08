@@ -3,8 +3,8 @@
  * (the plane is RLE, osd.h), so the glyphs are 1-bit; a dark drop shadow keeps them legible over bright
  * scenes. Wordmark and version are two natively-rendered font sizes. Text/style are the #defines below.
  *
- * Saving spinner: while a photo is being processed and saved (fm_card_busy(): a still hook running, or
- * within FM_CARD_QUIET_SECONDS of the last one, the window in which the MODS push is refused), eight dots
+ * Saving spinner: while a photo is being processed and saved (fm_card_busy(): a still hook running, then
+ * until the card's free space has changed and settled, at most FM_CARD_QUIET_SECONDS), eight dots
  * turn in a ring at the plate's right. It is drawn only on frames the stock GUI presents anyway (no forced
  * repaint during a save), so it may hold still while the camera is not refreshing the display. */
 #include "osd.h"

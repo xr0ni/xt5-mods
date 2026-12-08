@@ -98,6 +98,10 @@ def describe(r):
                 f"{b >> 8} row buffers each")
     if e == 'SMP':
         return f"chunks per core {a & 0xffff} {a >> 16} {b & 0xffff} {b >> 16}"
+    if e == 'CARD_FREE':
+        return f"card free space changed: slot 1 {a * 512 / 1e9:.3f} GB, slot 2 {b * 512 / 1e9:.3f} GB"
+    if e == 'CARD_SAVED':
+        return f"photo on the card, guard released {a} ms after the last still step"
     if e == 'SMP_LATE':
         return f"cores {[i + 1 for i in range(3) if a >> i & 1]} not done in time (pass {b})"
     if e == 'KEY':

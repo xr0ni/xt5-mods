@@ -180,13 +180,48 @@ void fm_save_watch(void)
     }
 }
 
-bool fm_card_busy(void)
+/* Save-done signal: the free-sector count of each card slot (record +0x60 in the slot table 0x2528000,
+ * 2 x 0x68 bytes) drops when the camera writes a file. Camera dumps 2026-12-07: slot 1 dropped with every
+ * shot, and once ~0.46 s after the last JPEG encode (USB trace). After a still, the card counts as quiet once
+ * a slot's count has changed after the last still step and then stayed put for FM_CARD_SETTLE_MS (a RAW and
+ * a JPEG are two files); with no change at all, after FM_CARD_QUIET_SECONDS as before. */
+#define SLOT_FREE(s) (*(const volatile uint32_t *)(uintptr_t)(0x2528000u + 0x68u * (s) + 0x60u))
+static uint32_t seen_free[2];
+uint64_t fm_card_free_changed;                 /* ticks of the last change seen (the emulator sets it) */
+static uint64_t saved_for;                     /* still_last of the window the signal already ended */
+uint32_t fm_card_saves;                        /* still windows ended by the signal (not the cap) */
+
+bool fm_card_busy_at(uint64_t now)
 {
+    if (fm_xc_live_trace) {                         /* sampled on every call, during a still too: a RAW */
+        uint32_t a = SLOT_FREE(0), b = SLOT_FREE(1);   /* written meanwhile is not taken for the JPEG */
+        if (a != seen_free[0] || b != seen_free[1]) {
+            if (seen_free[0] | seen_free[1])
+                fm_trace(FM_EV_CARD_FREE, a, b);
+            seen_free[0] = a, seen_free[1] = b;
+            fm_card_free_changed = now;
+        }
+    }
     if (L.still_depth)
         return true;
     uint64_t last = L.still_last;
-    return last && ticks() - last < rate() * FM_CARD_QUIET_SECONDS;
+    if (!last || last == saved_for || now - last >= rate() * FM_CARD_QUIET_SECONDS)
+        return false;
+    uint64_t changed = fm_card_free_changed;
+    if (changed > last && now - changed >= rate() / 1000u * FM_CARD_SETTLE_MS) {
+        saved_for = last;                           /* done until the next still step */
+        ++fm_card_saves;
+        fm_trace(FM_EV_CARD_SAVED, (uint32_t)((now - last) / (rate() / 1000u)), 0);
+        return false;
+    }
+    return true;
 }
+
+bool fm_card_busy(void)
+{
+    return fm_card_busy_at(ticks());
+}
+
 
 bool fm_card_busy_phase(unsigned per_second, unsigned *phase)
 {

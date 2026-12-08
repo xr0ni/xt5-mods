@@ -11,7 +11,8 @@
  * contract: change FM_TRACE_VERSION with it. Event names come from FM_TRACE_EVENTS below, which the
  * decoder parses from this file, so add new events at the END only.
  *
- * Card guard: fm_card_busy() is true while a still is being processed or for FM_CARD_QUIET_SECONDS after
+ * Card guard: fm_card_busy() is true while a still is being processed, then until a card's free space has
+ * changed and settled for FM_CARD_SETTLE_MS (the file is on the card), at most FM_CARD_QUIET_SECONDS after
  * its last hooked step (the camera is still writing the RAF/JPEG then; opening card files meanwhile hung
  * the menu task, sidecar.c camera run 2). Menu-side card I/O checks it and is postponed (fm_card_defer)
  * or skipped. */
@@ -65,7 +66,9 @@
     X(MEDIA_A)         /* card slot 1 record changed: a = hash of its 0x68 bytes, b = state word +0x48 */ \
     X(SMP_SETUP)       /* worker pool set up (smp_pool.c): a = status (0 on), b = worker mask (bit 0 = core 1) */ \
     X(SMP)             /* a row pass on the pool: a = chunks lane 0 | lane 1 << 16, b = lane 2 | lane 3 << 16 */ \
-    X(SMP_LATE)        /* workers not done within the wait limit: a = worker mask, b = pass */
+    X(SMP_LATE)        /* workers not done within the wait limit: a = worker mask, b = pass */ \
+    X(CARD_FREE)       /* a card slot's free-sector count changed: a = slot 1, b = slot 2 */ \
+    X(CARD_SAVED)      /* card guard released by the save signal: a = ms since the last still step */
 
 #define FM_TRACE_ENUM(name) FM_EV_##name,
 enum fm_trace_event { FM_TRACE_EVENTS(FM_TRACE_ENUM) FM_EV_COUNT };
@@ -82,7 +85,7 @@ enum { FM_FX_JPEG = 1, FM_FX_LUT, FM_FX_HALATION, FM_FX_LEAKS, FM_FX_GRAIN_TONE,
 enum { FM_CARD_SETTINGS = 1, FM_CARD_RATIO, FM_CARD_LUT, FM_CARD_DIAG, FM_CARD_ATLAS, FM_CARD_SIDECARS,
        FM_CARD_LUT_NAMES, FM_CARD_LUTTIME };
 
-enum { FM_TRACE_VERSION = 1, FM_TRACE_ENTRIES = 768, FM_CARD_QUIET_SECONDS = 10 };
+enum { FM_TRACE_VERSION = 1, FM_TRACE_ENTRIES = 768, FM_CARD_QUIET_SECONDS = 10, FM_CARD_SETTLE_MS = 1000 };
 
 struct fm_trace_entry {            /* 24 bytes */
     uint64_t ticks;                /* cntvct_el0 */
@@ -119,6 +122,7 @@ void fm_trace_osd_frame(bool shooting);   /* osd.c, every converted frame */
 void fm_save_watch(void);                 /* stock writer tasks + card slot 1, logged on change (measurement) */
 
 bool fm_card_busy(void);
+bool fm_card_busy_at(uint64_t now);       /* fm_card_busy at a given cntvct time (emulator checks) */
 /* For the saving spinner (credits.c): false when the card is quiet, else true with *phase counting
  * `per_second` steps a second (free-running, the caller takes it modulo its frame count). */
 bool fm_card_busy_phase(unsigned per_second, unsigned *phase);
