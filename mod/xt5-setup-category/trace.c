@@ -71,8 +71,6 @@ void fm_trace_still_leave(char site)
     uint32_t depth = atomic_fetch_sub_explicit(ATOMIC(L.still_depth), 1, memory_order_relaxed) - 1;
     L.still_last = ticks();
     fm_trace(FM_EV_STILL_OUT, (uint32_t)site, depth);
-    if (fm_xc_live_trace)
-        fm_save_watch();
 }
 
 void fm_trace_still_mark(void)
@@ -93,8 +91,6 @@ void fm_trace_osd_frame(bool shooting)
     L.now = t;
     if (L.osd_frames++ == 0)
         fm_trace(FM_EV_BOOT, FM_TRACE_VERSION, 0);   /* first display frame of this power-on */
-    if (fm_xc_live_trace)
-        fm_save_watch();
     if (L.usb_debug && shooting) {
         uint64_t config = *ACTIVE_CONFIG;
         if (config >= 0x100000u && config < 0x20000000u) {        /* a DRAM pointer, the block is loaded */
@@ -154,6 +150,9 @@ static void find_writers(void)
     }
 }
 
+/* NOT CALLED (camera 2026-12-07): every build that ran this froze at a shot, with and without the cached
+ * plane view; the last stable build had neither. Walking the ThreadX created list while the capture creates
+ * and deletes tasks can follow a stale pointer. Kept for reference; find a save-done signal another way. */
 void fm_save_watch(void)
 {
     static uint32_t tries;
