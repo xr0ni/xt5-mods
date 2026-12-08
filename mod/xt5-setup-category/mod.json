@@ -11,6 +11,7 @@
     "trace.c",
     "hangdump.c",
     "scratch.c",
+    "plane_alias.c",
     "items.c",
     "menu.c",
     "menu_hooks.S",

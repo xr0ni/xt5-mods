@@ -89,6 +89,11 @@ def main():
     if 'fm_jpeg_apply' in sym:                       # JPEG limits tables (lazy-stream RAM): not built yet
         uc.mem_map(0x4D9C000, 0x4000)
     uc.mem_map(SLOT_RAM, 0x2000)
+    for page in (0x5F000, 0x2528000):               # trace.c save watcher reads: ThreadX task list, slot-1 card record
+        try:
+            uc.mem_map(page, 0x1000)                  # zeros: no tasks found, the watcher just runs
+        except UcError:
+            pass                                      # already mapped by an earlier region
     uc.mem_map(0x257C000, 0x2000)   # dot-LCD body-state cache (shutter/aperture/ISO/frames) for live_rd
     uc.mem_map(0x25BC000, 0x2000)   # body-state mirror (exposure mode/comp/metering) for live_rd
     for k in range(13):

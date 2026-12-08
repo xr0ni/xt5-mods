@@ -13,6 +13,7 @@
 #include "leaks.h"
 #include "xpan.h"
 #include "trace.h"
+#include "scratch.h"
 
 typedef uint64_t (*stock8)(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);
 extern int still_step_preview_resize(void *shot);
@@ -104,6 +105,7 @@ uint64_t fm_still_probe_resize(uint64_t x0, uint64_t x1, uint64_t x2, uint64_t x
         fm_trace_still_leave('B');
         return stock;
     }
+    fm_plane_alias_begin((const void *)x1);              /* plane_alias.c: cached reads for the effects below */
 #define FX(id, call) (fm_trace(FM_EV_FX, (id), 0), (call), fm_trace(FM_EV_FX_DONE, (id), 0))
     FX(FM_FX_JPEG, fm_jpeg_apply());                       /* jpeg.c: JPEG MAX, before the encodes */
     FX(FM_FX_LUT, fm_lut_apply((const void *)x1));         /* lut.c: LUT grade first, so every effect sits on the graded picture */
@@ -122,6 +124,7 @@ uint64_t fm_still_probe_resize(uint64_t x0, uint64_t x1, uint64_t x2, uint64_t x
     FX(FM_FX_BORDERS, fm_borders_apply(framed));           /* borders.c: FILM BORDERS */
     FX(FM_FX_STAMP, fm_stamp_apply(framed));               /* datestamp.c: DATE STAMP, last */
 #undef FX
+    fm_plane_alias_end();                                  /* no cached plane lines left for stock */
     fm_trace(FM_EV_FX, FM_FX_STOCK_RESIZE, 0);
     uint64_t result = ((stock8)(uintptr_t)&still_plane_resize)(x0, x1, x2, x3, x4, x5, x6, x7);
     fm_trace(FM_EV_FX_DONE, FM_FX_STOCK_RESIZE, 0);

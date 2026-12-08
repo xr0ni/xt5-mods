@@ -484,10 +484,27 @@ static void draw_recipes(const struct fm_osd *o)
     }
 }
 
+/* Open timing (trace XC_OPEN -> STOCK_MENU_UP -> XC_PAINT): measured on the camera, not guessed. */
+extern volatile uint32_t fm_osd_frames;   /* osd.c */
+extern const volatile unsigned char menu_cursor[];
+static uint32_t xc_open_frame;
+static bool xc_painted, xc_menu_seen;
+void fm_xcape_watch(void)                  /* osd.c, every OSD frame */
+{
+    if (fm_xcape_on && !xc_menu_seen && *(const volatile uint32_t *)(menu_cursor + 0x1ab8)) {   /* stock MENU up */
+        xc_menu_seen = true;
+        fm_trace(FM_EV_STOCK_MENU_UP, fm_osd_frames - xc_open_frame, 0);
+    }
+}
+
 void fm_xcape_draw(const struct fm_osd *o)
 {
     if (!fm_xcape_on)
         return;
+    if (!xc_painted) {
+        xc_painted = true;
+        fm_trace(FM_EV_XC_PAINT, fm_osd_frames - xc_open_frame, xc_menu_seen);
+    }
     if (fm_xc_tab >= TABS)
         fm_xc_tab = 0;
     if (fm_xc_tab != TAB_RECIPE && fm_xc_row >= tabs[fm_xc_tab].n)
@@ -650,6 +667,7 @@ void fm_xcape_input(unsigned key)
 void fm_xcape_open(void)
 {
     fm_trace(FM_EV_XC_OPEN, 0, 0);
+    xc_open_frame = fm_osd_frames, xc_painted = false, xc_menu_seen = false;
     fm_xcape_on = 1;
     fm_xc_edit = 0;
     fm_lut_names_load(0);                                             /* LUT slot names, once per power-on */

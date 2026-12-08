@@ -11,6 +11,7 @@
 #include "osd.h"
 #include "trace.h"
 
+void fm_xcape_watch(void);
 extern int osd_convert_install(int row, int arg);
 extern int osd_install_plane(int row, const void *buffer_row, void *primary, uint16_t *lengths, int zero,
                              int arg5);
@@ -245,6 +246,7 @@ int fm_osd_install(int row, const void *buffer_row, void *primary, uint16_t *len
         ++fm_osd_closed_frames;
     bool shooting = shooting_screen();
     fm_trace_osd_frame(shooting);             /* trace.h: display heartbeat; FF80 opt-in on the shooting screen */
+    fm_xcape_watch();                         /* xcape.c: open timing (stock menu up) for the trace */
     if (!shooting)
         ++fm_osd_skipped_frames;
     if (shooting && size && primary && lengths && size[0] && size[0] <= MAX_WIDTH && size[1] &&

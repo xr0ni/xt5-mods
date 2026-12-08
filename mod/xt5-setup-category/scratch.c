@@ -15,7 +15,8 @@ void fm_scratch_cache(const volatile void *p, uint32_t bytes, int inval)
     __asm__ volatile("dsb sy" ::: "memory");
 }
 
-void fm_plane_read(void *dst, const volatile void *src, uint32_t bytes)
+/* The uncached copy loop, also used on the cached alias (plane_alias.c): same loads, faster memory. */
+static void plane_copy(void *dst, const volatile void *src, uint32_t bytes)
 {
     const volatile uint8_t *s = src;
     uint8_t *d = dst;
@@ -78,6 +79,17 @@ void fm_plane_read(void *dst, const volatile void *src, uint32_t bytes)
         *(uint32_t *)d = *(const volatile uint32_t *)s;
         s += 4, d += 4, bytes -= 4;
     }
+}
+
+void fm_plane_read(void *dst, const volatile void *src, uint32_t bytes)
+{
+    const volatile void *cached = fm_plane_alias_of(src, bytes);   /* NULL: no cached view for this range */
+    if (cached) {
+        fm_scratch_cache(cached, bytes, 1);   /* drop lines of earlier reads: effects wrote the plane since */
+        plane_copy(dst, cached, bytes);
+        return;
+    }
+    plane_copy(dst, src, bytes);
 }
 
 void fm_plane_write(volatile void *dst, const void *src, uint32_t bytes)

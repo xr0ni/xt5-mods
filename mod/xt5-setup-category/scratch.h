@@ -16,4 +16,12 @@ void fm_scratch_cache(const volatile void *p, uint32_t bytes, int inval);
  * multiple of 4. No cache maintenance: callers do that (fm_scratch_cache). */
 void fm_plane_read(void *dst, const volatile void *src, uint32_t bytes);
 void fm_plane_write(volatile void *dst, const void *src, uint32_t bytes);
+
+/* Cached read view of the still plane (plane_alias.c, after x70view research/xt5-431/still-multicore.md):
+ * a read-only write-back alias of the plane's 1 GB region, set up once and checked every shot. Between
+ * begin and end, fm_plane_read goes through it (invalidating the lines first, writes stay on the plane).
+ * fm_plane_alias_of returns NULL outside the shot's range or when the view is off: callers fall back. */
+void fm_plane_alias_begin(const void *descriptor);
+void fm_plane_alias_end(void);
+const volatile void *fm_plane_alias_of(const volatile void *src, uint32_t bytes);
 #endif

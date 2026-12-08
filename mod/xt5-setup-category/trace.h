@@ -55,7 +55,14 @@
     X(RECIPE_APPLY)    /* recipe applied live (camera property writes + preview refresh): a = writes */ \
     X(RECIPE_APPLY_DONE) \
     X(HANG_DUMP)       /* hang dump to the card started (hangdump.c): a = reason (1 stuck UI request, 2 BACK x5) */ \
-    X(HANG_DUMP_DONE)  /* a = 0 written / nonzero failed, b = bytes */
+    X(HANG_DUMP_DONE)  /* a = 0 written / nonzero failed, b = bytes */ \
+    X(ALIAS_SETUP)     /* cached plane view set up (plane_alias.c): a = status (0 on), b = slot | region << 8 */ \
+    X(ALIAS)           /* this shot's cached view: a = 0 on (b = slot), else why it is off */ \
+    X(ALIAS_END)       /* cached lines dropped after the effects: a = KB read through the view */ \
+    X(XC_PAINT)        /* first MODS frame drawn after an open: a = OSD frames since the push */ \
+    X(STOCK_MENU_UP)   /* the stock menu flag (cursor +0x1ab8) first seen set after an open */ \
+    X(SAVE_TASKS)      /* stock writer tasks changed: a = bit per task not suspended (wtcache1, wtcache2, filecont1, filecont2), b = their 4 states, a byte each */ \
+    X(MEDIA_A)         /* card slot 1 record changed: a = hash of its 0x68 bytes, b = state word +0x48 */
 
 #define FM_TRACE_ENUM(name) FM_EV_##name,
 enum fm_trace_event { FM_TRACE_EVENTS(FM_TRACE_ENUM) FM_EV_COUNT };
@@ -72,7 +79,7 @@ enum { FM_FX_JPEG = 1, FM_FX_LUT, FM_FX_HALATION, FM_FX_LEAKS, FM_FX_GRAIN_TONE,
 enum { FM_CARD_SETTINGS = 1, FM_CARD_RATIO, FM_CARD_LUT, FM_CARD_DIAG, FM_CARD_ATLAS, FM_CARD_SIDECARS,
        FM_CARD_LUT_NAMES, FM_CARD_LUTTIME };
 
-enum { FM_TRACE_VERSION = 1, FM_TRACE_ENTRIES = 384, FM_CARD_QUIET_SECONDS = 10 };
+enum { FM_TRACE_VERSION = 1, FM_TRACE_ENTRIES = 768, FM_CARD_QUIET_SECONDS = 10 };
 
 struct fm_trace_entry {            /* 24 bytes */
     uint64_t ticks;                /* cntvct_el0 */
@@ -106,6 +113,7 @@ void fm_trace_still_enter(char site, uint32_t component);
 void fm_trace_still_leave(char site);
 void fm_trace_still_mark(void);           /* a later save stage ran (Exif): restarts the card quiet window */
 void fm_trace_osd_frame(bool shooting);   /* osd.c, every converted frame */
+void fm_save_watch(void);                 /* stock writer tasks + card slot 1, logged on change (measurement) */
 
 bool fm_card_busy(void);
 /* For the saving spinner (credits.c): false when the card is quiet, else true with *phase counting

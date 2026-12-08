@@ -33,6 +33,8 @@ static uint64_t rate(void)
 #define ATOMIC(field) ((volatile atomic_uint *)&(field))
 
 volatile bool fm_trace_fs_mute;                    /* hangdump.c: its own file writes would push the history out */
+extern volatile uint32_t fm_xc_live;               /* xcape.c: 0 in the emulator (no stock tasks to watch) */
+#define fm_xc_live_trace fm_xc_live
 
 void fm_trace(unsigned event, uint32_t a, uint32_t b)
 {
@@ -69,6 +71,8 @@ void fm_trace_still_leave(char site)
     uint32_t depth = atomic_fetch_sub_explicit(ATOMIC(L.still_depth), 1, memory_order_relaxed) - 1;
     L.still_last = ticks();
     fm_trace(FM_EV_STILL_OUT, (uint32_t)site, depth);
+    if (fm_xc_live_trace)
+        fm_save_watch();
 }
 
 void fm_trace_still_mark(void)
@@ -89,6 +93,8 @@ void fm_trace_osd_frame(bool shooting)
     L.now = t;
     if (L.osd_frames++ == 0)
         fm_trace(FM_EV_BOOT, FM_TRACE_VERSION, 0);   /* first display frame of this power-on */
+    if (fm_xc_live_trace)
+        fm_save_watch();
     if (L.usb_debug && shooting) {
         uint64_t config = *ACTIVE_CONFIG;
         if (config >= 0x100000u && config < 0x20000000u) {        /* a DRAM pointer, the block is loaded */
@@ -100,6 +106,76 @@ void fm_trace_osd_frame(bool shooting)
                 fm_trace(FM_EV_USB_DEBUG_ON, old, 0);
             }
         }
+    }
+}
+
+/* ---- save watcher (measurement build) -----------------------------------------------------------------
+ * Which stock signal says a photo has reached the card? The writer tasks and the slot-1 media record are
+ * logged whenever they change, read-only, so a camera run lines them up against the still hooks' ends. */
+#define TX_CREATED_PTR   0x5f338u
+#define TX_CREATED_COUNT 0x5f348u
+#define MEDIA_A          0x2528000u
+static const volatile uint8_t *writer[4];
+static int writers_found;                  /* 0 not yet, 1 searched */
+static uint32_t writer_busy = ~0u, writer_states = ~0u, media_hash = ~0u;
+
+static bool ram_ok(uint64_t a, uint64_t n)
+{
+    return a >= 0x40000u && n <= 0x100000u && a + n <= 0x10000000u;
+}
+
+static bool name_is(uint64_t p, const char *want)
+{
+    if (!ram_ok(p, 16))
+        return false;
+    const volatile char *s = (const volatile char *)(uintptr_t)p;
+    unsigned i = 0;
+    for (; want[i]; ++i)
+        if (s[i] != want[i])
+            return false;
+    return s[i] == 0;
+}
+
+static void find_writers(void)
+{
+    static const char *const names[4] = {"wtcache1", "wtcache2", "filecont1", "filecont2"};
+    writers_found = 1;
+    uint64_t head = *(const volatile uint64_t *)(uintptr_t)TX_CREATED_PTR, t = head;
+    uint32_t count = *(const volatile uint32_t *)(uintptr_t)TX_CREATED_COUNT;
+    for (unsigned i = 0; i < count && i < 300 && ram_ok(t, 0x158); ++i) {
+        const volatile uint8_t *th = (const volatile uint8_t *)(uintptr_t)t;
+        uint64_t name = *(const volatile uint64_t *)(th + 64);
+        for (unsigned k = 0; k < 4; ++k)
+            if (!writer[k] && name_is(name, names[k]))
+                writer[k] = th;
+        t = *(const volatile uint64_t *)(th + 240);
+        if (t == head)
+            break;
+    }
+}
+
+void fm_save_watch(void)
+{
+    if (!writers_found)
+        find_writers();
+    uint32_t busy = 0, states = 0;
+    for (unsigned k = 0; k < 4; ++k) {
+        uint32_t st = writer[k] ? *(const volatile uint32_t *)(writer[k] + 76) : 0xff;
+        states |= (st & 0xff) << (8 * k);
+        if (writer[k] && st != 3)                  /* 3 = SUSP: waiting for work */
+            busy |= 1u << k;
+    }
+    if (states != writer_states) {
+        writer_states = states, writer_busy = busy;
+        fm_trace(FM_EV_SAVE_TASKS, busy, states);
+    }
+    const volatile uint32_t *m = (const volatile uint32_t *)(uintptr_t)MEDIA_A;
+    uint32_t h = 2166136261u;
+    for (unsigned i = 0; i < 0x68 / 4; ++i)
+        h = (h ^ m[i]) * 16777619u;
+    if (h != media_hash) {
+        media_hash = h;
+        fm_trace(FM_EV_MEDIA_A, h, m[0x48 / 4]);
     }
 }
 
