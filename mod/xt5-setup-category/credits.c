@@ -15,7 +15,7 @@ extern const volatile unsigned char menu_cursor[];
 enum { CURSOR_ACTIVE = 0x1ab8 };
 
 #define CREDITS_TEXT   "MODS"
-#define CREDITS_VER    "V1.0"              /* small line beneath; "" to drop it */
+#define CREDITS_VER    "V1.1"              /* small line beneath; "" to drop it */
 #define CREDITS_STYLE  2               /* 0 = plain white, 1 = drop shadow, 2 = dark plate */
 #define CREDITS_MARGIN_DIV 44u         /* margin = plane width / this (22px at 960) */
 #define CREDITS_LINE_GAP  5            /* px between wordmark and version, before scale */

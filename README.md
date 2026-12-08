@@ -50,7 +50,7 @@ placeholder. The LUT Converter image is the app's own window render.</sub>
 | **TONE** | **LUT** | Grades every JPEG through a `.cube` look from `FUJIMOD/LUTS` (7 slots). See [docs/LUTS.md](docs/LUTS.md) |
 | | Vignette | Darkened corners |
 | | Highlight Roll-off | Softer, film-like highlight shoulder |
-| | Split Toning | Coloured shadows and highlights, with presets |
+| | Split Toning | Coloured shadows and highlights, with presets, plus **Party Flash** weak/strong: a faint green in the shadows, for direct flash |
 | **COMPOSE** | Framing Guideline | Golden ratio, golden spirals and dynamic symmetry on live view |
 | | Aspect Ratio | Crops the JPEG to 17:6, 65:24 XPAN, 2.39:1, 2.35:1, 1.85:1, 7:6 or **Custom** (any ratio you type), with matching Exif, preview and thumbnail |
 | | Surround View | Marks the crop on live view: lines, semi-transparent or black outside it |
@@ -60,7 +60,9 @@ placeholder. The LUT Converter image is the app's own window render.</sub>
 | | JPEG Ultrafine | FINE JPEGs encoded at the quantizer floor |
 | **RECIPE** | | Load a film recipe from the card and apply it live; save it to a C1–C7 bank with the camera's own Edit/Save Custom Setting |
 
-Effects are baked into the JPEG when it is saved, and in-camera RAW conversion runs them too. Full
+Effects are baked into the JPEG when it is saved, and in-camera RAW conversion runs them too. The heavy
+ones run on all four of the camera's cores: LUT, halation, leaks, grain, tone and matte together take
+about 1.7 s on an L JPEG (6.6 s on one core). Full
 list, status and roadmap: [docs/MODS.md](docs/MODS.md).
 
 ## Install
@@ -68,8 +70,11 @@ list, status and roadmap: [docs/MODS.md](docs/MODS.md).
 1. Format an SD card (FAT) in the camera.
 2. Copy `ffboot.bin`, `marble_init.bin` and the `FUJIMOD` folder from a build to the card root.
 3. Put the card in the camera. Hold the **front dial + rear dial** while powering on.
-4. Press **MENU** once (this loads the mods; the stock menu is unchanged), then **push the front command
-   dial** to open the MODS menu. The **MODS** badge on live view shows they are loaded.
+4. Press **MENU** once (this loads the mods; the stock menu is unchanged) and close it again. Then, on
+   the shooting screen, **push the front command dial** to open the MODS menu. The **MODS** badge on
+   live view shows they are loaded. The dial push does nothing while the camera MENU is open, in playback,
+   or for a moment while a photo is being saved (a ring of dots turns beside the badge until it is on
+   the card).
 
 **Recovery:** if anything hangs, pull the battery, remove the card and power on normally. You're back
 to stock. Never put a `FWUP*.DAT` firmware file on the card, and never confirm a firmware update prompt.
@@ -85,7 +90,7 @@ Any 3D `.cube` "look" LUT for Rec.709/sRGB images works. Convert it once on a co
 - **Any computer:** `python tools/lut/cube_to_xlut.py MyLook.cube 1 /Volumes/CARD` (Python 3, no packages).
 
 Then pick it under **TONE → LUT** in the MODS menu, where each slot shows its name ("1: KODACHROME 64").
-**Q** in the MODS menu turns every effect off in one go. A LUT adds about 2.7 s to an L JPEG. Details:
+**Q** in the MODS menu turns every effect off in one go. A LUT adds about 0.5 s to an L JPEG. Details:
 [docs/LUTS.md](docs/LUTS.md).
 
 ## How it works
