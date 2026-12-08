@@ -30,7 +30,7 @@ enum {
 /* Status (trace ALIAS a): 0 on; setup failures 1..19 turn it off for this power-on; 20.. are per shot. */
 enum {
     AS_ON = 0, AS_EMULATOR = 1, AS_NOT_EL1, AS_TCR, AS_MAIR, AS_ROOT, AS_REGION, AS_L2, AS_NO_SLOT, AS_NO_BLOCKS,
-    AS_COPY, AS_VERIFY,
+    AS_COPY, AS_VERIFY, AS_SWITCHED_OFF,
     AS_SHOT_RANGE = 20, AS_SHOT_SLOT, AS_SHOT_TABLE, AS_SHOT_BLOCK, AS_SHOT_BAD_PLANE,
 };
 
@@ -76,10 +76,14 @@ static uint64_t transform(uint64_t e)
     return e;
 }
 
+volatile uint32_t fm_alias_off;        /* menu.c: FUJIMOD\\NOALIAS.TXT on the card */
+
 static int setup(uint64_t plane)
 {
     if (!fm_xc_live)
         return AS_EMULATOR;
+    if (fm_alias_off)
+        return AS_SWITCHED_OFF;
     uint64_t el, tcr, mair, ttbr;
     __asm__ volatile("mrs %0, CurrentEL" : "=r"(el));
     if (((el >> 2) & 3) != 1)

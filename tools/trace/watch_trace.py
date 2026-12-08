@@ -28,6 +28,7 @@ def main():
     address, size = read_trace.symbol(args.sym, 'fm_trace_log')
     log = open(args.log, 'a') if args.log else None
     cam, last, hz, t0, quiet = None, None, None, None, 0
+    status_at, last_frames, last_keys, last_status = None, 0, 0, None
     while True:
         try:
             if cam is None:
@@ -38,6 +39,17 @@ def main():
             if h['magic'] != fmtrace.MAGIC:
                 raise SystemExit(f'no trace at {address:#x}: is {args.sym} from the build on the card?')
             n, entries, hz = h['next'], h['entries'], h['hz'] or 10_000_000
+            now = time.time()
+            if status_at is None or now - status_at >= 1.0:   # once a second: is the display / input alive?
+                frames, keys = h['osd_frames'], h['keys']
+                if status_at is not None:
+                    dt = now - status_at
+                    line = (f"[status] screen {(frames - last_frames) / dt:5.1f} fps, keys {keys - last_keys}, "
+                            f"photo in progress {h['still_depth']}, photos {h['stills']}")
+                    if line != last_status:
+                        print(line, flush=True)
+                        last_status = line
+                status_at, last_frames, last_keys = now, frames, keys
             if last is None or n < last:                 # first poll, or the camera restarted
                 last = max(0, n - 40)
             new = list(range(last, n))[-entries:]

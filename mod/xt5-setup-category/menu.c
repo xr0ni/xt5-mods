@@ -873,6 +873,12 @@ static void settings_load(void)
         if (read_file("USBDEBUG.TXT", t, sizeof t))
             fm_trace_log.usb_debug = 1;
     }
+    {   /* FUJIMOD\NOALIAS.TXT (any content): no cached plane view, effects read uncached (plane_alias.c A/B). */
+        extern volatile uint32_t fm_alias_off;
+        char t[4];
+        if (read_file("NOALIAS.TXT", t, sizeof t))
+            fm_alias_off = 1;
+    }
     {   /* FUJIMOD\STALL.TXT ("2500"): hook B waits that many ms instead of the effects (still_probe.c test). */
         extern uint32_t fm_stall_ms;
         char t[8];
