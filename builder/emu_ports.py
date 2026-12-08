@@ -509,6 +509,8 @@ def ports_pixels_check(uc, call, sym, items, apply):
 
     if 'fm_lut_apply' in sym:
         lut_check(uc, call, sym, apply, setting, desc, plane)
+    if os.environ.get('FX_PROFILE') and 'fm_lut_apply' in sym:
+        fx_profile(uc, call, sym, apply, setting, set_rows, desc, plane)
 
 
 def lut_check(uc, call, sym, apply, setting, desc, plane):
@@ -610,6 +612,70 @@ def lut_check(uc, call, sym, apply, setting, desc, plane):
     print(f'ports lut ok: OFF and identity leave the plane, teal-orange / mono-red BIT-EXACT to xlut.camera_row '
           f'(flat runs, unequal pair lumas, row padding untouched), corrupt file refused, LUTTIME.TXT report once per new shot ({runs} runs)')
 
+
+
+def fx_profile(uc, call, sym, apply, setting, set_rows, desc, plane):
+    """FX_PROFILE=1: instructions and plane bytes read per pixel for each hook-B effect, all heavy effects on,
+    on a 3:2 photo-like plane. Instruction counts come from basic-block sizes (one count per block run)."""
+    import random
+    import sys
+    from unicorn import UC_HOOK_BLOCK
+    from unicorn.arm64_const import UC_ARM64_REG_W0, UC_ARM64_REG_W1, UC_ARM64_REG_X2
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tools', 'lut'))
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tools', 'trace'))
+    import xlut
+    import fmtrace
+    names = fmtrace.event_names()
+    EV_FX, EV_DONE = names.index('FX'), names.index('FX_DONE')
+    fx_names = {1: 'JPEG', 2: 'LUT', 3: 'HALATION', 4: 'LEAKS', 5: 'GRAIN+TONE', 6: 'GRAIN', 7: 'TONE', 8: 'MATTE',
+                9: 'BORDERS', 10: 'STAMP', 11: 'stock resize'}
+    w, h = int(os.environ.get('FX_W', 384)), int(os.environ.get('FX_H', 256))
+    pitch = w * 2 + 64
+    rnd = random.Random(5)
+    src = bytearray(pitch * h)
+    for y in range(h):
+        for x in range(0, w, 2):
+            k = y * pitch + x * 2
+            base = 30 + (x * 180) // w + (y * 30) // h
+            if (x - w // 3) ** 2 + (y - h // 3) ** 2 < (h // 8) ** 2:
+                base = 250                                 # a bright spot for halation
+            n = lambda: rnd.randrange(-4, 5)
+            src[k:k + 4] = bytes([min(255, max(0, base + n())), min(255, max(0, base + n())),
+                                  min(255, max(0, 110 + (y * 40) // h + n())), min(255, max(0, 150 - (x * 30) // w + n()))])
+    uc.mem_write(desc, struct.pack('<12I', 0, 0, plane, 0, 0, 0, pitch * h + 4096, 0, pitch, w * 2, h, 0x3100402))
+    uc.mem_write(sym['fm_lut'][0], xlut.pack(xlut.build_nodes(xlut.make_cube(33, xlut.SAMPLES['teal-orange'], 't')), 't'))
+    card_quiet(uc, sym)
+    call(apply, setting('LUT'), 0)
+    call(apply, setting('LUT'), 3)
+    set_rows(LIGHT_LEAKS=4, HALATION=2, GRAIN=3, SPLIT_TONING=2, FILM_BORDERS=1, MATTE=2)
+    uc.mem_write(plane, bytes(src))
+    trace_at, read_at = sym['fm_trace'][0], sym['fm_plane_read'][0]
+    st = {'n': 0, 'cur': None, 'start': 0, 'rd': 0}
+    out = []
+    def block(uc_, addr, size, _):
+        st['n'] += size // 4
+        if addr == read_at:
+            st['rd'] += uc_.reg_read(UC_ARM64_REG_X2) & 0xFFFFFFFF
+        elif addr == trace_at:
+            ev, fx = uc_.reg_read(UC_ARM64_REG_W0), uc_.reg_read(UC_ARM64_REG_W1)
+            if ev == EV_FX:
+                st['cur'], st['start'], st['rd'] = fx, st['n'], 0
+            elif ev == EV_DONE and st['cur'] == fx:
+                out.append((fx_names.get(fx, fx), st['n'] - st['start'], st['rd']))
+                st['cur'] = None
+    hk = uc.hook_add(UC_HOOK_BLOCK, block)
+    uc.ctl_flush_tb()                                  # already-translated code would skip the new hook
+    assert call(sym['fm_still_probe_resize'][0], 1, desc, 2, 3, count=4_000_000_000) == 0x66
+    uc.hook_del(hk)
+    uc.ctl_flush_tb()
+    set_rows()
+    call(apply, setting('LUT'), 0)
+    px = w * h
+    print(f'FX PROFILE {w}x{h} ({px} px), instructions per pixel and plane bytes read per pixel:')
+    for name, n, rd in out:
+        if n > 1000:
+            print(f'  {name:<14} {n / px:8.1f} instr/px   {rd / px:5.2f} B read/px')
+    print(f'  total          {sum(n for _, n, _ in out) / px:8.1f} instr/px')
 
 
 def trace_check(uc, call, sym, fs_opens):
