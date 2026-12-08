@@ -62,7 +62,10 @@
     X(XC_PAINT)        /* first MODS frame drawn after an open: a = OSD frames since the push */ \
     X(STOCK_MENU_UP)   /* the stock menu flag (cursor +0x1ab8) first seen set after an open */ \
     X(SAVE_TASKS)      /* stock writer tasks changed: a = bit per task not suspended (wtcache1, wtcache2, filecont1, filecont2), b = their 4 states, a byte each */ \
-    X(MEDIA_A)         /* card slot 1 record changed: a = hash of its 0x68 bytes, b = state word +0x48 */
+    X(MEDIA_A)         /* card slot 1 record changed: a = hash of its 0x68 bytes, b = state word +0x48 */ \
+    X(SMP_SETUP)       /* worker pool set up (smp_pool.c): a = status (0 on), b = worker mask (bit 0 = core 1) */ \
+    X(SMP)             /* a row pass on the pool: a = chunks lane 0 | lane 1 << 16, b = lane 2 | lane 3 << 16 */ \
+    X(SMP_LATE)        /* workers not done within the wait limit: a = worker mask, b = pass */
 
 #define FM_TRACE_ENUM(name) FM_EV_##name,
 enum fm_trace_event { FM_TRACE_EVENTS(FM_TRACE_ENUM) FM_EV_COUNT };

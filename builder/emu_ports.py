@@ -566,6 +566,11 @@ def lut_check(uc, call, sym, apply, setting, desc, plane):
         assert data != src, (name, 'LUT did nothing')
         bad = [i for i in range(len(want)) if data[i] != want[i]]
         assert not bad, (name, 'ARM != xlut.camera_row', len(bad), bad[:4])
+    # the pass split into lanes (smp_pool.c emulation: 3 lanes, own row buffers, chunks last to first)
+    uc.mem_write(sym['fm_smp_emulate'][0], struct.pack('<I', 1))
+    ok, data = shot(7, xlut.pack(nodes, 'lanes'))
+    uc.mem_write(sym['fm_smp_emulate'][0], bytes(4))
+    assert ok and data == expect(nodes), 'LUT in lanes (reverse chunk order, a row buffer per lane) != xlut'
     blob = bytearray(xlut.pack(nodes, 'corrupt'))
     blob[100] ^= 1
     ok, data = shot(2, bytes(blob))
@@ -610,7 +615,7 @@ def lut_check(uc, call, sym, apply, setting, desc, plane):
         assert call(sym['fm_lut_report'][0], 0x71000000, 640) & 0xFFFFFFFF == 0, 'report repeated with no new shots'
     call(apply, setting('LUT'), 0)
     print(f'ports lut ok: OFF and identity leave the plane, teal-orange / mono-red BIT-EXACT to xlut.camera_row '
-          f'(flat runs, unequal pair lumas, row padding untouched), corrupt file refused, LUTTIME.TXT report once per new shot ({runs} runs)')
+          f'(flat runs, unequal pair lumas, row padding untouched), split into 3 lanes in reverse chunk order bit-exact, corrupt file refused, LUTTIME.TXT report once per new shot ({runs} runs)')
 
 
 

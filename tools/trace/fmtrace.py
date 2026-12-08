@@ -91,6 +91,14 @@ def describe(r):
         return CARD.get(a, f'job {a}')
     if e in ('STOCK_OP', 'STOCK_OP_DONE'):
         return OPS.get(a, f'op {a}')
+    if e == 'SMP_SETUP':
+        why = ['on', 'emulator', 'NOSMP.TXT', 'not EL1', 'not core 0', 'entry point changed', 'not a thread',
+               'no heap', 'heap not cacheable', 'no workers']
+        return f"{why[a] if a < len(why) else a}, workers on cores {[i + 1 for i in range(3) if b >> i & 1]}"
+    if e == 'SMP':
+        return f"chunks per core {a & 0xffff} {a >> 16} {b & 0xffff} {b >> 16}"
+    if e == 'SMP_LATE':
+        return f"cores {[i + 1 for i in range(3) if a >> i & 1]} not done in time (pass {b})"
     if e == 'KEY':
         return f'code {a:#x} phase {b:#x}'
     if e == 'MENU_SESSION':

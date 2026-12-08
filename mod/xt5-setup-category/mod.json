@@ -12,6 +12,7 @@
     "hangdump.c",
     "scratch.c",
     "plane_alias.c",
+    "smp_pool.c",
     "items.c",
     "menu.c",
     "menu_hooks.S",

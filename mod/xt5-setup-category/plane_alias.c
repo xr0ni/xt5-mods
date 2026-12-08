@@ -71,6 +71,7 @@ static uint64_t transform(uint64_t e)
         return 0;
     e = (e & ~(7ull << 2)) | ((uint64_t)ATTR_WB << 2);
     e |= 1ull << 7;                    /* AP[2]: read-only */
+    e |= 3ull << 8;                    /* SH: inner shareable, coherent for lanes on every core (smp_pool.c) */
     e |= (1ull << 53) | (1ull << 54);  /* PXN, UXN */
     e &= ~(1ull << 52);                /* contiguous hint */
     return e;
@@ -183,7 +184,7 @@ void fm_plane_alias_begin(const void *descriptor)
         return;
     }
     shot_lo = base, shot_hi = base + pitch * rows;
-    read_lo = ~0ull, read_hi = 0;
+    read_lo = shot_lo, read_hi = shot_hi;   /* whole plane: lanes on other cores read it (smp_pool.c) */
     shot_on = true;
     ++fm_alias_shots;
     fm_trace(FM_EV_ALIAS, AS_ON, (uint32_t)slot);
@@ -194,15 +195,12 @@ const volatile void *fm_plane_alias_of(const volatile void *src, uint32_t bytes)
     uint64_t s = (uint64_t)(uintptr_t)src;
     if (!shot_on || s < shot_lo || s + bytes > shot_hi)
         return 0;
-    if (s < read_lo)
-        read_lo = s;
-    if (s + bytes > read_hi)
-        read_hi = s + bytes;
     return (const volatile void *)(uintptr_t)((s & 0x3fffffffull) | slot << 30);
 }
 
-/* Before stock takes the plane back: clean+invalidate every line read through the alias, widened to 4 KB
- * pages, by the stock address (same physical lines), so no cached copy of the plane outlives the shot. */
+/* Before stock takes the plane back: clean+invalidate the shot plane's lines, widened to 4 KB pages, by the
+ * alias address (a write-back, inner-shareable mapping: the operation reaches every core's cache, which
+ * matters once lanes on cores 1-3 read through the view), so no cached copy outlives the shot. */
 void fm_plane_alias_end(void)
 {
     if (!shot_on)
@@ -212,7 +210,7 @@ void fm_plane_alias_end(void)
     if (hi <= lo)
         return;
     for (uint64_t a = lo & ~4095ull; a < ((hi + 4095) & ~4095ull); a += 64)
-        civac((const volatile void *)(uintptr_t)a);
+        civac((const volatile void *)(uintptr_t)((a & 0x3fffffffull) | slot << 30));
     __asm__ volatile("dsb sy" ::: "memory");
     fm_trace(FM_EV_ALIAS_END, (uint32_t)((hi - lo) >> 10), 0);
 }

@@ -23,6 +23,7 @@
 #include <stdint.h>
 #include "leaks.h"
 #include "scratch.h"
+#include "smp_pool.h"
 #include "trace.h"
 
 uint32_t fm_item_value(unsigned item);
@@ -280,6 +281,32 @@ static void lut_row(unsigned char *row, unsigned pairs)
     }
 }
 
+/* One LUT pass, static so a worker that finishes late still reads valid memory. Times: lane 0 only. */
+static struct lut_pass { uint64_t addr; uint32_t pitch, bytes; uint64_t t_read, t_work; } lut_pass;
+
+static void lut_rows(uint32_t lane, uint32_t first, uint32_t count, void *arg)
+{
+    const struct lut_pass *p = arg;
+    uint64_t addr = p->addr;
+    uint32_t pitch = p->pitch, bytes = p->bytes;
+    unsigned char *row = fm_smp_lane_row(lane);
+    uint64_t t_read = 0, t_work = 0;
+    for (uint32_t y = first; y < first + count; ++y) {
+        uint64_t *line = (uint64_t *)(uintptr_t)(addr + (uint64_t)y * pitch);
+        uint64_t a = ticks();
+        fm_scratch_cache(line, bytes, 1);
+        fm_plane_read(row, line, bytes);
+        uint64_t b = ticks();
+        lut_row(row, bytes / 4);
+        uint64_t c = ticks();
+        fm_plane_write(line, row, bytes);
+        fm_scratch_cache(line, bytes, 0);
+        t_read += b - a, t_work += c - b;
+    }
+    if (!lane)
+        lut_pass.t_read += t_read, lut_pass.t_work += t_work;
+}
+
 void fm_lut_apply(const void *descriptor)
 {
     unsigned slot = fm_item_value(FM_ITEM_LUT);
@@ -298,21 +325,10 @@ void fm_lut_apply(const void *descriptor)
     uint32_t pitch = d[8], bytes = d[9], height = d[10];
     if (!addr || (addr & 3) || (bytes & 3) || !bytes || bytes > FM_SCRATCH_ROW || pitch < bytes || !height)
         return;
-    uint64_t t0 = ticks(), t_read = 0, t_work = 0;
-    unsigned char *row = (unsigned char *)fm_scratch[0];
-    for (uint32_t y = 0; y < height; ++y) {
-        uint64_t *line = (uint64_t *)(uintptr_t)(addr + (uint64_t)y * pitch);
-        uint64_t a = ticks();
-        fm_scratch_cache(line, bytes, 1);
-        fm_plane_read(row, line, bytes);
-        uint64_t b = ticks();
-        lut_row(row, bytes / 4);
-        uint64_t c = ticks();
-        fm_plane_write(line, row, bytes);
-        fm_scratch_cache(line, bytes, 0);
-        t_read += b - a, t_work += c - b;
-    }
-    uint64_t total = ticks() - t0;
+    uint64_t t0 = ticks();
+    lut_pass = (struct lut_pass){addr, pitch, bytes, 0, 0};
+    fm_smp_parallel_for(height, 16, lut_rows, &lut_pass);   /* smp_pool.c: rows across the cores */
+    uint64_t total = ticks() - t0, t_read = lut_pass.t_read, t_work = lut_pass.t_work;
     fm_lut_ticks = (uint32_t)total;
     struct fm_lut_time *r = &fm_lut_times[fm_lut_runs % LUT_TIMES];
     r->width = bytes / 2, r->height = height, r->total = (uint32_t)total;
