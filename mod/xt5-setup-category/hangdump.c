@@ -232,7 +232,10 @@ void fm_hang_key(unsigned code, unsigned phase)
         return;
     uint64_t still = fm_trace_log.still_last;
     bool stuck_still = fm_trace_log.still_depth && t - still > 30 * hz;
-    if (fm_card_busy() && !stuck_still)
+    /* BACK x5 is asked for by hand: dump in the quiet window after a shot, and when a still step has run
+     * over 10 s (stuck); never in the first 10 s of a running step (a card write mid-save). */
+    bool manual_ok = reason == 2 && (!fm_trace_log.still_depth || t - still > 10 * hz);
+    if (fm_card_busy() && !stuck_still && !manual_ok)
         return;
     last_dump = t;
     if (reason == 1)
