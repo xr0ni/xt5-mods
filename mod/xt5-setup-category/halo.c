@@ -18,6 +18,7 @@
 #include "x70_halation.h"
 #include "x70_halation_setting.h"
 #include "leaks.h"
+#include "smp_pool.h"
 
 uint32_t fm_item_value(unsigned item);
 
@@ -99,6 +100,22 @@ int x70_halo_mask(const struct x70_halo_raster *, const struct x70_halo_tables *
 int x70_halo_composite(const struct x70_halo_raster *, const struct x70_halo_tables *,
                        const struct x70_halo_workspace *, unsigned first, unsigned count);
 
+/* Composite tile rows across the cores (smp_pool.c): tile rows cover disjoint plane rows, the tables and
+ * the light map are read-only, and the tile dither keys on coordinates, so any split gives the same pixels.
+ * Static so a worker that finishes late still reads valid memory. */
+static struct x70_halo_raster halo_raster;
+static volatile int halo_lit[FM_SMP_LANES], halo_error;
+
+static void halo_rows(uint32_t lane, uint32_t first, uint32_t count, void *arg)
+{
+    (void)arg;
+    int n = x70_halo_composite(&halo_raster, &tables, &workspace, first, count);
+    if (n < 0)
+        halo_error = n;
+    else if (lane < FM_SMP_LANES)
+        halo_lit[lane] += n;
+}
+
 void fm_halation_apply(const void *descriptor)
 {
     unsigned value = fm_item_value(FM_ITEM_HALO);
@@ -144,8 +161,14 @@ void fm_halation_apply(const void *descriptor)
     fm_halo_status = 5;
     extract_sparse(&raster, &tables, &workspace, columns, rows);   /* cheap highlight map, not a full-frame read */
     int lit = x70_halo_mask(&raster, &tables, &workspace);
-    if (lit > 0)                                                   /* HALATION runs before LIGHT LEAKS, so */
-        lit = x70_halo_composite(&raster, &tables, &workspace, 0, rows + 1);   /* leaks no longer brightens the whole frame into it */
+    if (lit > 0) {                                                 /* HALATION runs before LIGHT LEAKS, so */
+        halo_raster = raster;                                      /* leaks no longer brightens the whole frame into it */
+        halo_error = 0;
+        for (unsigned l = 0; l < FM_SMP_LANES; ++l)
+            halo_lit[l] = 0;
+        fm_smp_parallel_for(rows + 1, 1, halo_rows, 0);           /* one tile row (64 plane rows) per chunk */
+        lit = halo_error ? halo_error : halo_lit[0] + halo_lit[1] + halo_lit[2] + halo_lit[3];
+    }
     fm_halo_ticks = (uint32_t)(timer_now() - t0);
     if (lit < 0)
         return;

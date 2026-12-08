@@ -346,6 +346,12 @@ def halation_check(uc, call, sym, items):
         assert call(sym['fm_still_probe_resize'][0], 1, args + 0x400, 2, 3, count=2_000_000_000) == 0x66
         raw = bytes(uc.mem_read(plane, pitch * height))
         status = struct.unpack('<I', uc.mem_read(sym['fm_halo_status'][0], 4))[0]
+        if value and 'fm_smp_emulate' in sym:        # tile rows split into lanes, last to first: same pixels
+            uc.mem_write(sym['fm_smp_emulate'][0], struct.pack('<I', 1))
+            uc.mem_write(plane, base)
+            assert call(sym['fm_still_probe_resize'][0], 1, args + 0x400, 2, 3, count=2_000_000_000) == 0x66
+            uc.mem_write(sym['fm_smp_emulate'][0], bytes(4))
+            assert bytes(uc.mem_read(plane, pitch * height)) == raw, (presets[value - 1], 'halation in lanes != one lane')
         if not value:
             assert raw == base and status == 1, 'OFF changed the plane'
         else:
@@ -371,7 +377,7 @@ def halation_check(uc, call, sym, items):
             Image.frombytes('YCbCr', (width, height), bytes(ycc)).convert('RGB').save(
                 os.path.join(os.environ['EMU_DUMP_DIR'], 'halo-' + name + '.png'))
     call(APPLY, 0xE02 + row, 0)
-    print('halation ok: presets add a local glow (lit, cells), OFF untouched:', results)
+    print('halation ok: presets add a local glow (lit, cells), tile rows in lanes identical, OFF untouched:', results)
 
 
 def borders_check(uc, call, sym, items):

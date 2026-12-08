@@ -4,6 +4,10 @@
 #include "x70_halation.h"
 #include "fm_color.h"
 
+/* X-T5: the still plane is uncached; tile rows are read through the cached view (scratch.h). */
+const volatile void *fm_plane_alias_of(const volatile void *src, unsigned int bytes);
+void fm_scratch_cache(const volatile void *p, unsigned int bytes, int inval);
+
 typedef unsigned int u32;
 typedef int s32;
 typedef unsigned short u16;
@@ -573,11 +577,19 @@ static void x70_halo_tile(u32 *row, u32 stride, u32 rows, u32 pairs, const unsig
         s32 h0 = w->v[0][0], h1 = w->v[1][0] >> w->carry[0], h2 = w->v[2][0] >> w->carry[1];
         s32 h3 = w->v[3][0] >> w->carry[2], b = w->b, c = w->c, k;
         u32 xh = w->xh, yh = w->yh, *p = row, *end = row + pairs, i;
+        /* reads through the cached view when there is one (lines dropped first: earlier passes wrote the
+         * plane); writes stay on the plane. Each pixel is read once, before its own write. */
+        const volatile void *view = fm_plane_alias_of(row, pairs * 4);
+        const u32 *rd = row;
+        if (view) {
+            fm_scratch_cache(view, pairs * 4, 1);
+            rd = (const u32 *)(address)view;
+        }
         for (k = 0; k < 4; ++k) { w->v[k][0] += w->v[k][1]; w->v[k][1] += w->v[k][2]; w->v[k][2] += w->v[k][3]; }
         w->b += w->db; w->c += w->dc;
         for (i = w->skip; i; --i) { h0 += h1; h1 += h2; h2 += h3; h0 += h1; h1 += h2; h2 += h3; b += w->sb; c += w->sr; }
         for (; p < end; ++p) {
-            u32 pixel = *p, v0 = pixel & 255, v1 = (pixel >> 8) & 255;
+            u32 pixel = rd[p - row], v0 = pixel & 255, v1 = (pixel >> 8) & 255;
             /* Coordinate hash: no mutable random state, so range/core
              * splits produce identical pixels. Sub-code dither only. */
             u32 n0 = xh ^ yh, n1 = (xh + 0x1f123bb5u) ^ yh, c0, c1, d0, d1, sum;
