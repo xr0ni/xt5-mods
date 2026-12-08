@@ -11,7 +11,7 @@ rm -f loader.lf.S
 ld.lld -o loader.elf -Ttext=0x15ed2b0 -e lookup_entry \
   --defsym=stock_lookup_body=0x12e4b8c --defsym=mod_lookup="$MOD_LOOKUP" loader.o
 llvm-objcopy -O binary --only-section=.text loader.elf loader.bin
-size=$(stat -c %s loader.bin)
+size=$(wc -c < loader.bin | tr -d " ")   # portable: no GNU/BSD stat difference
 echo "loader.bin $size bytes (limit 788)"
 [ "$size" -le 788 ]
 llvm-objdump -d --no-show-raw-insn loader.elf > loader.dis

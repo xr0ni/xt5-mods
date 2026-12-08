@@ -6,11 +6,13 @@
  *      the still effects run here (leaks.c), so the primary, its preview and its thumbnail show them.
  *   A: still_compress's BL to still_jpeg_encode_start (each JPEG component; primary = 0/0).
  *   J: after A's stock call returns, the encoder's source descriptor and request (record_jpeg). */
+#include <stdbool.h>
 #include <stdint.h>
 #include "x70mod.h"
 #include "still_probe.h"
 #include "leaks.h"
 #include "xpan.h"
+#include "trace.h"
 
 typedef uint64_t (*stock8)(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);
 extern int still_step_preview_resize(void *shot);
@@ -59,24 +61,72 @@ static void record_jpeg(uint32_t component, uint32_t index)
     fm_still_count = n + 1;
 }
 
+/* STALL.TXT test (menu.c settings_load, FUJIMOD\STALL.TXT holding milliseconds, 1..10000): hook B waits that
+ * long and runs NO effects, so a camera run tells whether the length of the stall alone makes the camera
+ * freeze (the effects' 0.5-2.5 s here are the suspect) or whether the effects' work itself does. 0 = off. */
+uint32_t fm_stall_ms;
+extern uint64_t fm_clock_hz;                   /* datestamp.c */
+
+static void stall(uint32_t ms)
+{
+    uint64_t hz = fm_clock_hz ? fm_clock_hz : 10000000u, t0, t;
+    __asm__ volatile("isb; mrs %0, cntvct_el0" : "=r"(t0));
+    do
+        __asm__ volatile("isb; mrs %0, cntvct_el0" : "=r"(t));
+    while (t - t0 < hz / 1000u * ms);
+}
+
 uint64_t fm_still_probe_resize(uint64_t x0, uint64_t x1, uint64_t x2, uint64_t x3,
                                uint64_t x4, uint64_t x5, uint64_t x6, uint64_t x7)
 {
+    /* Burst (CL/CH): the stock JPEG encode of the previous still waits until this hook returns (camera trace
+     * 2026-12-05: encodes took 2-3 s instead of 55 ms, each ending as the next still's effects ended), and
+     * after six such frames the camera stopped taking stills with every hook returned. So a still whose
+     * previous still is still in its encode (a hook in progress) gets no effects: the burst keeps moving. */
+    uint32_t busy = fm_trace_log.still_depth;
+    fm_trace_still_enter('B', 0);              /* trace.h: begin/end of every step, for the hang trace */
     record('B', 0, 0, (const void *)x1);
-    fm_jpeg_apply();                           /* jpeg.c: JPEG MAX, before the encodes */
-    fm_lut_apply((const void *)x1);            /* lut.c: LUT grade first, so every effect sits on the graded picture */
-    fm_halation_apply((const void *)x1);       /* halo.c: HALATION on the clean frame, before leaks */
-    fm_leaks_apply((const void *)x1);          /* leaks.c: LIGHT LEAKS */
-    const void *picture = fm_xpan_picture_plane((const void *)x1);   /* tone.c: TONE on the composed picture */
-    if (!fm_grain_tone_merged((const void *)x1, picture)) {     /* GRAIN+TONE in one read pass when both on; */
-        fm_grain_apply((const void *)x1);                       /* else the separate passes (either may be off) */
-        fm_tone_apply(picture);
+    if (busy) {
+        fm_trace(FM_EV_FX_SKIPPED, busy, 0);
+        fm_trace(FM_EV_FX, FM_FX_STOCK_RESIZE, 0);
+        uint64_t stock = ((stock8)(uintptr_t)&still_plane_resize)(x0, x1, x2, x3, x4, x5, x6, x7);
+        fm_trace(FM_EV_FX_DONE, FM_FX_STOCK_RESIZE, 0);
+        fm_trace_still_leave('B');
+        return stock;
     }
-    fm_matte_apply((const void *)x1);          /* matte.c: MATTE scales the picture inside its border */
+    if (fm_stall_ms) {                         /* STALL.TXT test: the wait alone, no effects */
+        fm_trace(FM_EV_FX, FM_FX_STALL, fm_stall_ms);
+        stall(fm_stall_ms);
+        fm_trace(FM_EV_FX_DONE, FM_FX_STALL, fm_stall_ms);
+        fm_trace(FM_EV_FX, FM_FX_STOCK_RESIZE, 0);
+        uint64_t stock = ((stock8)(uintptr_t)&still_plane_resize)(x0, x1, x2, x3, x4, x5, x6, x7);
+        fm_trace(FM_EV_FX_DONE, FM_FX_STOCK_RESIZE, 0);
+        fm_trace_still_leave('B');
+        return stock;
+    }
+#define FX(id, call) (fm_trace(FM_EV_FX, (id), 0), (call), fm_trace(FM_EV_FX_DONE, (id), 0))
+    FX(FM_FX_JPEG, fm_jpeg_apply());                       /* jpeg.c: JPEG MAX, before the encodes */
+    FX(FM_FX_LUT, fm_lut_apply((const void *)x1));         /* lut.c: LUT grade first, so every effect sits on the graded picture */
+    FX(FM_FX_HALATION, fm_halation_apply((const void *)x1));   /* halo.c: HALATION on the clean frame, before leaks */
+    FX(FM_FX_LEAKS, fm_leaks_apply((const void *)x1));     /* leaks.c: LIGHT LEAKS */
+    const void *picture = fm_xpan_picture_plane((const void *)x1);   /* tone.c: TONE on the composed picture */
+    fm_trace(FM_EV_FX, FM_FX_GRAIN_TONE, 0);
+    bool merged = fm_grain_tone_merged((const void *)x1, picture);   /* GRAIN+TONE in one read pass when both on; */
+    fm_trace(FM_EV_FX_DONE, FM_FX_GRAIN_TONE, merged);
+    if (!merged) {                                         /* else the separate passes (either may be off) */
+        FX(FM_FX_GRAIN, fm_grain_apply((const void *)x1));
+        FX(FM_FX_TONE, fm_tone_apply(picture));
+    }
+    FX(FM_FX_MATTE, fm_matte_apply((const void *)x1));     /* matte.c: MATTE scales the picture inside its border */
     const void *framed = fm_xpan_band_plane((const void *)x1);   /* xpan.c: the saved window (crop/matte) */
-    fm_borders_apply(framed);                  /* borders.c: FILM BORDERS */
-    fm_stamp_apply(framed);                    /* datestamp.c: DATE STAMP, last */
-    return ((stock8)(uintptr_t)&still_plane_resize)(x0, x1, x2, x3, x4, x5, x6, x7);
+    FX(FM_FX_BORDERS, fm_borders_apply(framed));           /* borders.c: FILM BORDERS */
+    FX(FM_FX_STAMP, fm_stamp_apply(framed));               /* datestamp.c: DATE STAMP, last */
+#undef FX
+    fm_trace(FM_EV_FX, FM_FX_STOCK_RESIZE, 0);
+    uint64_t result = ((stock8)(uintptr_t)&still_plane_resize)(x0, x1, x2, x3, x4, x5, x6, x7);
+    fm_trace(FM_EV_FX_DONE, FM_FX_STOCK_RESIZE, 0);
+    fm_trace_still_leave('B');
+    return result;
 }
 X70_HOOK_CALL(still_step_preview_resize, still_plane_resize, 1, fm_still_probe_resize);
 
@@ -87,11 +137,15 @@ uint64_t fm_still_probe_encode(uint64_t x0, uint64_t x1, uint64_t x2, uint64_t x
     uint32_t c = component ? component[0] : ~0u, i = component ? component[1] : ~0u;
     /* xpan.c: the primary of a stock 3:2 still may get a cropped descriptor copy; its thumbnail and
      * preview canvases get black rows outside the band. The record shows what stock is given. */
+    fm_trace_still_enter('A', c);
     uint64_t plane = (uint64_t)(uintptr_t)fm_xpan_before((const void *)x0, c, i, (const void *)x2);
     record('A', c, i, (const void *)plane);
+    fm_trace(FM_EV_FX, FM_FX_STOCK_ENCODE, c);
     uint64_t result = ((stock8)(uintptr_t)&still_jpeg_encode_start)(x0, x1, plane, x3, x4, x5, x6, x7);
+    fm_trace(FM_EV_FX_DONE, FM_FX_STOCK_ENCODE, c);
     fm_xpan_after();
     record_jpeg(c, i);
+    fm_trace_still_leave('A');
     return result;
 }
 X70_HOOK_CALL(still_compress, still_jpeg_encode_start, 1, fm_still_probe_encode);

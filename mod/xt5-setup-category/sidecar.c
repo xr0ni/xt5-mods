@@ -18,6 +18,7 @@
 #include <stdint.h>
 #include "api.h"
 #include "xpan.h"
+#include "trace.h"
 
 enum { MODE_READ = 0, MODE_CREATE = 1 };
 enum { QUEUE = 48, NAME = 64, PATH_OFFSET = 0x64f0, PATH_BYTES = 48 };
@@ -225,9 +226,9 @@ unsigned fm_sidecar_packet(char *out, uint32_t width, uint32_t height, struct fm
 static bool exists(const char *path)
 {
     int fd;
-    if (fs_file_open(path, MODE_READ, &fd))
+    if (fm_fs_open(path, MODE_READ, &fd))
         return false;
-    fs_file_close(fd);
+    fm_fs_close(fd);
     return true;
 }
 
@@ -255,14 +256,14 @@ void fm_sidecars_flush(void)
         unsigned size = fm_sidecar_packet(packet, q->width, q->height, q->r);
         if (!size)
             continue;
-        for (unsigned t = 0; t < 8 && !fs_path_unlink(path); ++t)
+        for (unsigned t = 0; t < 8 && !fm_fs_unlink(path); ++t)
             ;
         int fd;
-        if (fs_file_open(path, MODE_CREATE, &fd))
+        if (fm_fs_open(path, MODE_CREATE, &fd))
             continue;
         unsigned done = 0;
-        int failed = fs_file_write(fd, size, packet, &done);
-        if (!fs_file_close(fd) && !failed && done == size)
+        int failed = fm_fs_write(fd, size, packet, &done);
+        if (!fm_fs_close(fd) && !failed && done == size)
             ++fm_sidecar_counts[1];
     }
     queued = 0;

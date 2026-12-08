@@ -1,0 +1,225 @@
+/* Hang trace and card guard (trace.h). RAM only: nothing here touches the card except the traced file
+ * wrappers, which call the stock ones unchanged. */
+#include <stdatomic.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include "api.h"
+#include "trace.h"
+
+extern uint64_t fm_clock_hz;              /* datestamp.c: timer rate, measured at MENU opens; 0 until then */
+void fm_card_job(unsigned job);           /* menu.c: runs one postponed FM_CARD_* job */
+
+struct fm_trace_log fm_trace_log = {
+    .magic = "FMTRACE",
+    .version = FM_TRACE_VERSION,
+    .entries = FM_TRACE_ENTRIES,
+    .entry_size = sizeof(struct fm_trace_entry),
+    .hz = 10000000u,
+};
+
+static uint64_t ticks(void)
+{
+    uint64_t t;
+    __asm__ volatile("isb; mrs %0, cntvct_el0" : "=r"(t));
+    return t;
+}
+
+static uint64_t rate(void)
+{
+    return fm_clock_hz ? fm_clock_hz : 10000000u;
+}
+
+#define L fm_trace_log
+#define ATOMIC(field) ((volatile atomic_uint *)&(field))
+
+volatile bool fm_trace_fs_mute;                    /* hangdump.c: its own file writes would push the history out */
+
+void fm_trace(unsigned event, uint32_t a, uint32_t b)
+{
+    if (fm_trace_fs_mute && event >= FM_EV_FS_OPEN && event <= FM_EV_FS_MKDIR_DONE)
+        return;
+    uint32_t n = atomic_fetch_add_explicit(ATOMIC(L.next), 1, memory_order_relaxed);
+    if (n == 0)                                    /* first event of this power-on */
+        L.hz = rate();
+    struct fm_trace_entry *e = &L.entry[n % FM_TRACE_ENTRIES];
+    uint64_t t = ticks();
+    atomic_store_explicit(ATOMIC(e->seq), 0, memory_order_relaxed);   /* torn while being written */
+    e->ticks = t;
+    e->event = (uint16_t)event;
+    e->still_depth = (uint16_t)L.still_depth;
+    e->a = a;
+    e->b = b;
+    atomic_store_explicit(ATOMIC(e->seq), n + 1, memory_order_release);
+    L.now = t;
+    if (fm_clock_hz)
+        L.hz = fm_clock_hz;
+}
+
+void fm_trace_still_enter(char site, uint32_t component)
+{
+    if (site == 'B')
+        ++L.stills;
+    atomic_fetch_add_explicit(ATOMIC(L.still_depth), 1, memory_order_relaxed);
+    L.still_last = ticks();
+    fm_trace(FM_EV_STILL_IN, (uint32_t)site, component);
+}
+
+void fm_trace_still_leave(char site)
+{
+    uint32_t depth = atomic_fetch_sub_explicit(ATOMIC(L.still_depth), 1, memory_order_relaxed) - 1;
+    L.still_last = ticks();
+    fm_trace(FM_EV_STILL_OUT, (uint32_t)site, depth);
+}
+
+void fm_trace_still_mark(void)
+{
+    L.still_last = ticks();
+}
+
+/* FF80 memory reads over USB (x70view research/xt5-431/ff80-f7-live-read.md): the stock debug read handler
+ * runs only when byte 0xf7 of the live config block is nonzero. A plain RAM write, cleared at the next
+ * power-on; nothing is saved to flash. Set from the shooting screen, as x70view's REC veneer does, and
+ * only when FUJIMOD\USBDEBUG.TXT asked for it (the camera then shows up as 04cb:ff80 on USB). */
+#define ACTIVE_CONFIG ((const volatile uint64_t *)0x02066d90ul)
+
+void fm_trace_osd_frame(bool shooting)
+{
+    uint64_t t = ticks();
+    L.osd_last = t;
+    L.now = t;
+    if (L.osd_frames++ == 0)
+        fm_trace(FM_EV_BOOT, FM_TRACE_VERSION, 0);   /* first display frame of this power-on */
+    if (L.usb_debug && shooting) {
+        uint64_t config = *ACTIVE_CONFIG;
+        if (config >= 0x100000u && config < 0x20000000u) {        /* a DRAM pointer, the block is loaded */
+            volatile uint8_t *f7 = (volatile uint8_t *)(uintptr_t)(config + 0xf7);
+            uint8_t old = *f7;
+            if (old != 1) {
+                *f7 = 1;
+                L.usb_debug = 2;
+                fm_trace(FM_EV_USB_DEBUG_ON, old, 0);
+            }
+        }
+    }
+}
+
+bool fm_card_busy(void)
+{
+    if (L.still_depth)
+        return true;
+    uint64_t last = L.still_last;
+    return last && ticks() - last < rate() * FM_CARD_QUIET_SECONDS;
+}
+
+bool fm_card_busy_phase(unsigned per_second, unsigned *phase)
+{
+    if (!fm_card_busy())
+        return false;
+    *phase = (unsigned)(ticks() / (rate() / per_second));
+    return true;
+}
+
+void fm_card_defer(unsigned job)
+{
+    atomic_fetch_or_explicit(ATOMIC(L.deferred), 1u << job, memory_order_relaxed);
+    fm_trace(FM_EV_CARD_DEFER, job, 0);
+}
+
+bool fm_card_skip(unsigned job)
+{
+    if (!fm_card_busy())
+        return false;
+    ++L.skipped;
+    fm_trace(FM_EV_CARD_SKIP, job, 0);
+    return true;
+}
+
+/* Stock UI words (symbols.tsv 0x25f4f18): current mode (3 REC, 4 PLAY) and the pending request (0 = none). */
+#define UI_MODE_NOW  (*(const volatile uint32_t *)0x025f4f18u)
+#define UI_PENDING   (*(const volatile uint32_t *)0x025f4f24u)
+enum { UI_PLAY = 4 };
+
+void fm_card_flush(void)
+{
+    /* Not in playback (it reads photos off the card as you browse) and not mid screen change: the postponed
+     * writes wait for the next key in shooting mode or the menu. */
+    if (!L.deferred || fm_card_busy() || UI_MODE_NOW == UI_PLAY || UI_PENDING)
+        return;
+    for (unsigned job = 1; job < 32; ++job) {
+        uint32_t bit = 1u << job;
+        if (atomic_fetch_and_explicit(ATOMIC(L.deferred), ~bit, memory_order_relaxed) & bit) {
+            ++L.flushed;
+            fm_trace(FM_EV_CARD_FLUSH, job, 0);
+            fm_card_job(job);
+        }
+    }
+}
+
+/* ---- traced file wrappers ---------------------------------------------------------------------------- */
+/* The path's last 8 characters, little-endian in two words (the decoder prints them). */
+static void tag(const char *path, uint32_t *a, uint32_t *b)
+{
+    unsigned n = 0;
+    while (path && path[n])
+        ++n;
+    uint8_t t[8] = {0};
+    unsigned from = n > 8 ? n - 8 : 0;
+    for (unsigned i = 0; from + i < n; ++i)
+        t[i] = (uint8_t)path[from + i];
+    *a = t[0] | t[1] << 8 | t[2] << 16 | (uint32_t)t[3] << 24;
+    *b = t[4] | t[5] << 8 | t[6] << 16 | (uint32_t)t[7] << 24;
+}
+
+int fm_fs_open(const char *path, int mode, int *fd)
+{
+    uint32_t a, b;
+    tag(path, &a, &b);
+    fm_trace(FM_EV_FS_OPEN, a, b);
+    int r = fs_file_open(path, mode, fd);
+    fm_trace(FM_EV_FS_OPEN_DONE, (uint32_t)r, (uint32_t)mode);
+    return r;
+}
+
+int fm_fs_read(int fd, unsigned size, void *buffer, unsigned *done)
+{
+    fm_trace(FM_EV_FS_READ, (uint32_t)fd, size);
+    int r = fs_file_read(fd, size, buffer, done);
+    fm_trace(FM_EV_FS_READ_DONE, (uint32_t)r, done ? *done : 0);
+    return r;
+}
+
+int fm_fs_write(int fd, unsigned size, const void *buffer, unsigned *done)
+{
+    fm_trace(FM_EV_FS_WRITE, (uint32_t)fd, size);
+    int r = fs_file_write(fd, size, buffer, done);
+    fm_trace(FM_EV_FS_WRITE_DONE, (uint32_t)r, done ? *done : 0);
+    return r;
+}
+
+int fm_fs_close(int fd)
+{
+    fm_trace(FM_EV_FS_CLOSE, (uint32_t)fd, 0);
+    int r = fs_file_close(fd);
+    fm_trace(FM_EV_FS_CLOSE_DONE, (uint32_t)r, 0);
+    return r;
+}
+
+int fm_fs_unlink(const char *path)
+{
+    uint32_t a, b;
+    tag(path, &a, &b);
+    fm_trace(FM_EV_FS_UNLINK, a, b);
+    int r = fs_path_unlink(path);
+    fm_trace(FM_EV_FS_UNLINK_DONE, (uint32_t)r, 0);
+    return r;
+}
+
+int fm_fs_mkdir(const char *path)
+{
+    uint32_t a, b;
+    tag(path, &a, &b);
+    fm_trace(FM_EV_FS_MKDIR, a, b);
+    int r = fs_path_mkdir(path);
+    fm_trace(FM_EV_FS_MKDIR_DONE, (uint32_t)r, 0);
+    return r;
+}

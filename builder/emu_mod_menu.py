@@ -255,6 +255,15 @@ def main():
         emu_ports.ports_check(uc, call, sym, items, APPLY)
     if 'fm_tone_apply' in sym:                    # TONE/MATTE pixel effects
         emu_ports.ports_pixels_check(uc, call, sym, items, APPLY)
+    if 'fm_trace_log' in sym:                     # hang trace + card guard
+        opens = [0]
+
+        def count_open(uc_, address, size, data):
+            opens[0] += 1
+        uc.hook_add(UC_HOOK_CODE, count_open, begin=0x1122a60, end=0x1122a60)   # stub fs_file_open
+        emu_ports.trace_check(uc, call, sym, lambda: opens[0])
+    if 'fm_hang_build' in sym:                    # hang dump to the card
+        hang_check(uc, call, sym)
     if 'fm_desqueeze_resample' in sym:
         desqueeze_check(uc, call, sym)
     if 'fm_focal_marker' in sym:
@@ -456,6 +465,140 @@ def stamp_check(uc, call, sym, items):
     print(f'stamp ok: drawn bottom right ({len(changed)} words, rows {min(ys)}..{max(ys)}); OFF leaves the plane alone')
 
 
+def hang_check(uc, call, sym):
+    r"""Hang dump (hangdump.c): the dump of a fake ThreadX task list decodes back exactly (tools/trace/fmhang.py),
+    and BACK x5 writes FUJIMOD\HANG.BIN only when no still is being saved, at most once a minute."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tools', 'trace'))
+    import fmhang
+    from unicorn import UC_HOOK_CODE
+    for page, size in ((0x5F000, 0x1000), (0x63000, 0x1000), (0x2528000, 0x1000), (0x25E3000, 0x2000),
+                       (0x25F4000, 0x1000), (0x25F5000, 0x1000), (0x25BB000, 0x1000), (0x3780000, 0x1000),
+                       (0x2602000, 0x1000), (0x3AE1000, 0x1000), (0x3B3E000, 0x1000), (0x25E8000, 0x1000), (0xF000000, 0x40000)):
+        try:
+            uc.mem_map(page, size)
+        except UcError:
+            pass
+    saved = {a: bytes(uc.mem_read(a, n)) for a, n in ((0x5F338, 8), (0x5F348, 4), (0x630B0, 0x200), (0x2528000, 0xD0))}
+    base, names = 0xF000000, ['ui       ', 'reccont  ', 'rmbMedia ']
+    threads = [base + i * 0x200 for i in range(3)]
+    for i, t in enumerate(threads):
+        name, stack = base + 0x1000 + i * 0x20, base + 0x2000 + i * 0x1000
+        sp, end = stack + 0x800, stack + 0xFFF
+        tcb = bytearray(0x158)
+        struct.pack_into('<Q', tcb, 8, sp); struct.pack_into('<Q', tcb, 24, end)
+        struct.pack_into('<Q', tcb, 64, name); struct.pack_into('<II', tcb, 72, 6, 3)
+        struct.pack_into('<Q', tcb, 240, threads[(i + 1) % 3])
+        uc.mem_write(t, bytes(tcb)); uc.mem_write(name, names[i].encode() + b'\0')
+        uc.mem_write(sp, struct.pack('<QQ', 0x2C78FD4, 0x14C71DC) + bytes([i]) * 0x7F0)
+    uc.mem_write(0x5F338, struct.pack('<Q', threads[0])); uc.mem_write(0x5F348, struct.pack('<I', 3))
+    uc.mem_write(0x630B0, struct.pack('<Q', base + 0xA000) + bytes(0x1F8))
+    uc.mem_write(base + 0xA000, bytes(0x28) + struct.pack('<Q', threads[0] + 0x1D8) + bytes(8))
+    media = bytearray(0xD0)
+    struct.pack_into('<III', media, 0x48, 4, 0x41, 1); struct.pack_into('<I', media, 0x60, 0x070B37C0)
+    struct.pack_into('<III', media, 0x68 + 0x48, 1, 0x42, 2)
+    uc.mem_write(0x2528000, bytes(media))
+    uc.mem_write(0x25F4F18, struct.pack('<I', 3)); uc.mem_write(0x25F4F24, struct.pack('<I', 4))
+    uc.mem_write(0x25F4F1C, struct.pack('<I', 4)); uc.mem_write(0x25F4F2C, struct.pack('<I', 6))
+    uc.mem_write(0x378046C, struct.pack('<I', 1)); uc.mem_write(0x25E3760, struct.pack('<I', 0x804D))
+    uc.mem_write(0x3AE1988, struct.pack('<H', 3)); uc.mem_write(0x3B3E808, struct.pack('<H', 75))
+    uc.mem_write(0x25E8FB4, b'\x01'); uc.mem_write(0x2602AE8, struct.pack('<I', 0xFFFFFFCE))
+
+    out, cap = base + 0x10000, 0x30000
+    size = call(sym['fm_hang_build'][0], out, cap, 2) & 0xFFFFFFFF
+    assert 0 < size <= cap, size
+    dump = fmhang.Dump(bytes(uc.mem_read(out, size)))
+    assert not dump.truncated and dump.header[0] == b'FMHANG\x00\x01' and dump.header[2] == 2, dump.header
+    got = dump.threads()
+    assert [t['name'] for t in got] == [n.strip() for n in names], got
+    for i, t in enumerate(got):
+        stack = next(d for a, d, tag in dump.regions if tag == 5 and a == t['sp'])
+        assert len(stack) == 0x600 and stack[16:] == bytes([i]) * 0x5F0, (i, len(stack))
+    assert dump.read(base + 0xA000 + 0x28, 8) == struct.pack('<Q', threads[0] + 0x1D8), 'box 1 not saved'
+    assert dump.u32(0x25F4F24) == 4 and dump.u32(0x2528000 + 0x60) == 0x070B37C0
+    trace = next(d for a, d, tag in dump.regions if tag == 1)
+    assert trace[:7] == b'FMTRACE', trace[:8]
+    lines = []
+    fmhang.report(dump, fmhang.Symbols(fmhang.SYMBOLS, None), 'all', out=lines.append, trace=False)
+    text = '\n'.join(lines)
+    assert 'card slot 1: drive A state 4 (60.5 GB)' in text and 'pending request 4' in text, text[:600]
+    assert 'previous 4' in text and 'target 6' in text and 'commit flag 0x378046c = 1' in text, text[:600]
+    assert 'last ui message 0x804d' in text, text[:600]
+    assert 'ui machine 0: state 3, last event 75; defer-mode byte 1; last 0xa005 post status 0xffffffce' in text, text[:900]
+    assert '== ui (sp' in text and '0x2c78fd4' in text, text
+
+    # Trigger: BACK x5. Opens are stubbed to fail, so the dump stops at the open (result 2). The path is
+    # read at our fm_fs_open wrapper's entry (at the stock stub, x0 already holds its result).
+    paths = []
+
+    def on_open(uc_, address, size_, data):
+        x0, text = uc_.reg_read(UC_ARM64_REG_X0), b''
+        while len(text) < 64:
+            c = bytes(uc_.mem_read(x0 + len(text), 1))
+            if c == b'\0':
+                break
+            text += c
+        paths.append(text.decode('latin1'))
+    hook = uc.hook_add(UC_HOOK_CODE, on_open, begin=sym['fm_fs_open'][0], end=sym['fm_fs_open'][0])
+    uc.mem_write(0x25F4F24, struct.pack('<I', 0))
+
+    def key(code):
+        uc.mem_write(0x25E3760, struct.pack('<I', code)); uc.mem_write(0x25E3768, struct.pack('<H', 0))
+        call(sym['fm_input_hook'][0])
+    dumps = lambda: struct.unpack('<I', uc.mem_read(sym['fm_hang_dumps'][0], 4))[0]
+    trace_base = sym['fm_trace_log'][0]
+    def fresh():                                         # forget earlier checks' BACK presses and dumps
+        for nm in ('fm_hang_key.last_dump', 'fm_hang_key.presses', 'fm_hang_key.pending_since'):
+            uc.mem_write(sym[nm][0], bytes(sym[nm][1]))
+    fresh()
+    d0 = dumps()
+    uc.mem_write(CURSOR + 0x1AB8, struct.pack('<I', 0)); uc.mem_write(sym['fm_xcape_on'][0], bytes(4))
+    call(sym['fm_trace_still_enter'][0], ord('B'), 0)    # a still in progress, entered just now
+    for _ in range(5):
+        key(0x9)
+    assert dumps() == d0 and not any('HANG' in p for p in paths), 'hang dump during a still'
+    call(sym['fm_trace_still_leave'][0], ord('B'))
+    emu_ports.card_quiet(uc, sym)
+    uc.mem_write(CURSOR + 0x1AB8, struct.pack('<I', 1))     # stock MENU open: BACK is navigation
+    for _ in range(5):
+        key(0x9)
+    assert dumps() == d0, 'hang dump from BACK presses in the stock MENU'
+    uc.mem_write(CURSOR + 0x1AB8, struct.pack('<I', 0))
+    fresh()
+    for _ in range(5):
+        key(0x9)
+    assert dumps() == d0 + 1 and paths and paths[-1] == 'A:\\FUJIMOD\\HANGB.BIN', (dumps(), paths)
+    result = struct.unpack('<I', uc.mem_read(sym['fm_hang_last_result'][0], 4))[0]
+    assert result == 2, result                            # the stubbed open fails: nothing written, no crash
+    for _ in range(5):
+        key(0x9)
+    assert dumps() == d0 + 1, 'second hang dump within a minute'
+    # Automatic: a key press with a stock request pending over 15 s writes HANG.BIN, once per power-on.
+    def stuck():                                         # pending since tick 1, no dump yet
+        fresh()
+        uc.mem_write(sym['fm_hang_key.pending_since'][0], struct.pack('<Q', 1))
+    uc.mem_write(0x25F4F24, struct.pack('<I', 4))
+    stuck()
+    key(0x300E)
+    assert dumps() == d0 + 2 and paths[-1] == 'A:\\FUJIMOD\\HANG.BIN', (dumps(), paths)
+    stuck()
+    key(0x300E)
+    assert dumps() == d0 + 2, 'a second automatic dump in one power-on would overwrite the first'
+    uc.mem_write(0x25F4F24, struct.pack('<I', 0))
+    uc.mem_write(CURSOR + 0x1AB8, struct.pack('<I', 1))
+    uc.hook_del(hook)
+    h, rows = emu_ports.fmtrace.parse(bytes(uc.mem_read(trace_base, sym['fm_trace_log'][1])))
+    events = [r['event'] for r in rows]
+    assert 'HANG_DUMP' in events and 'HANG_DUMP_DONE' in events, events[-12:]
+    last = len(events) - 1 - events[::-1].index('HANG_DUMP')
+    assert not any(e.startswith('FS_') for e in events[last:events.index('HANG_DUMP_DONE', last)]), \
+        f'the dump traced its own file calls: {events[last:last + 8]}'
+    for a, b in saved.items():
+        uc.mem_write(a, b)
+    print(f'hang dump ok: 3 fake tasks, box, card slots and the trace saved in {size} bytes and decoded '
+          '(fmhang.py); BACK x5 writes HANGB.BIN, not during a still, once a minute; a stuck request writes '
+          'HANG.BIN once per power-on; the dump traces none of its own file calls')
+
+
 def nr_check(uc, call, sym, items):
     """HIGH ISO NR BELOW -4: the normal-row group-1 gain keys 0x9621..0x9629 (stock -4..+4) all return
     8/4/0 for -5/-6/-7, so the reduction applies at any stock HIGH ISO NR setting; keys outside that
@@ -636,7 +779,25 @@ def xcape_check(uc, call, sym):
         call(sym['fm_input_hook'][0])
         return struct.unpack('<I', uc.mem_read(0x25E3760, 4))[0]
 
+    try:                                              # stock UI state page: ui_mode 0x25F4F18, pending 0x25F4F24
+        uc.mem_map(0x25F4000, 0x1000)
+    except UcError:
+        pass
+    uc.mem_write(0x25F4F18, struct.pack('<II', 3, 0) + struct.pack('<I', 0))   # REC, pending 0
+    emu_ports.card_quiet(uc, sym)
     w32('fm_xcape_on', 0); w32('fm_osd_frames', 0) if 'fm_osd_frames' in sym else None
+    if 'fm_trace_log' in sym:                         # busy: the push is consumed and the menu stays shut
+        trace = sym['fm_trace_log'][0]
+        uc.mem_write(0x25F4F24, struct.pack('<I', 4))                       # a stock UI request pending
+        assert key(0x44) == 0 and r32('fm_xcape_on') == 0, 'MODS opened with a stock UI request pending'
+        uc.mem_write(0x25F4F24, struct.pack('<I', 0))
+        uc.mem_write(trace + emu_ports.fmtrace.OFFSET['still_depth'], struct.pack('<I', 1))   # still in progress
+        assert key(0x44) == 0 and r32('fm_xcape_on') == 0, 'MODS opened during a still'
+        emu_ports.card_quiet(uc, sym)
+    uc.mem_write(0x25F4F18, struct.pack('<I', 4))                           # PLAY: the push is stock's
+    ev = key(0x44)
+    assert ev == 0x44 and r32('fm_xcape_on') == 0, ('MODS must not open in playback, push passed to stock', ev)
+    uc.mem_write(0x25F4F18, struct.pack('<I', 3))
     ev = key(0x44)
     assert r32('fm_xcape_on') == 1 and ev == 0, ('front-dial push must open the menu and be consumed', ev)
     if 'fm_osd_frames' in sym:
@@ -645,7 +806,8 @@ def xcape_check(uc, call, sym):
     assert r32('fm_xcape_on') == 0 and ev == 0, ('front-dial push again must close it', ev)
     ev = key(0x1)
     assert r32('fm_xcape_on') == 0 and ev == 1, ('MENU must pass through to the stock menu', ev)
-    print('mods menu open ok: front-dial push opens + closes (consumed); MENU passes through to stock')
+    print('mods menu open ok: front-dial push opens + closes (consumed), ignored while a still is saved or a stock '
+          'UI request is pending, left to stock in playback; MENU passes through to stock')
 
     item_value = sym['fm_item_value'][0]
     w32('fm_xcape_on', 1)
@@ -778,6 +940,27 @@ def xcape_check(uc, call, sym):
     draw(); save_png('emu-mods-liveview.png', _os.environ.get('EMU_SCENE'))
     call(set_apply, 0xe02 + 8, 0); call(set_apply, 0xe02 + 9, 0)
     uc.mem_write(sym['fm_aspect_custom'][0], struct.pack('<HH', 220, 100))
+    if 'fm_card_busy_phase' in sym:                  # saving spinner: right of the badge text, only while busy
+        def badge_cols():                              # x of every painted pixel in the badge rows
+            cols = set()
+            for yy in range(8, 80):
+                L = struct.unpack('<H', uc.mem_read(lengths + 2 * yy, 2))[0]
+                for x, v in enumerate(decode(bytes(uc.mem_read(primary + yy * stride, L)), L)):
+                    if v & 0xFF:
+                        cols.add(x)
+            return cols
+        emu_ports.card_quiet(uc, sym)
+        draw(); quiet = badge_cols()
+        trace = sym['fm_trace_log'][0]
+        uc.mem_write(trace + emu_ports.fmtrace.OFFSET['still_depth'], struct.pack('<I', 1))
+        draw(); busy = badge_cols(); save_png('emu-mods-liveview-saving.png')
+        emu_ports.card_quiet(uc, sym)
+        assert quiet and busy > quiet, 'the spinner must add pixels to the badge while a still is saved'
+        right = max(quiet)
+        extra = [x for x in busy if x > right + 4]
+        assert extra and max(extra) < 300, ('the spinner sits just right of the badge', right, extra[:3], extra[-3:])
+        print(f'saving spinner ok: plate {min(quiet)}..{right} quiet, ring to x {max(extra)} while a still is in '
+              'progress, gone once quiet')
     uc.mem_write(CURSOR + 0x1AB8, struct.pack('<I', 1))
     print(f'xcape ok: MODS menu (graphite {graphite} + bone {bone}), 5 tabs + list + tab focus paint')
 
@@ -981,6 +1164,15 @@ def xpan_effects_check(uc, call, sym, items, setting, code):
         assert call(sym['fm_still_probe_resize'][0], 1, desc, 2, 3, count=800_000_000) == 0x66
         data = bytes(uc.mem_read(plane, pitch * height))
         return [y for y in range(height) if data[y * pitch:(y + 1) * pitch] != fill], data
+    if 'fm_stall_ms' in sym:                  # STALL.TXT test: the wait only, borders on but not drawn
+        uc.mem_write(sym['fm_stall_ms'][0], struct.pack('<I', 1))
+        rows, _ = run(XPAN, 4, 2)
+        uc.mem_write(sym['fm_stall_ms'][0], bytes(4))
+        assert rows == [], ('STALL mode drew effects', rows[:3])
+        h, trace_rows = emu_ports.fmtrace.parse(bytes(uc.mem_read(sym['fm_trace_log'][0], sym['fm_trace_log'][1])))
+        fx = [(r['event'], r['a']) for r in trace_rows if r['event'] in ('FX', 'FX_DONE')][-4:]
+        assert fx == [('FX', 15), ('FX_DONE', 15), ('FX', 11), ('FX_DONE', 11)], fx
+        print('stall test ok: STALL.TXT waits in hook B, draws nothing, then the stock resize (traced FX 15)')
     rows, data = run(XPAN, 4, 0)                                         # THIN BLACK, 65:24
     assert rows and rows[0] == top and rows[-1] == top + band - 1, (rows[:3], rows[-3:])
     assert len(rows) == band                                              # every band row has its side bars
@@ -1155,6 +1347,32 @@ def still_probe_check(uc, call, sym, items):
         if changed:
             break
     assert 0 < changed <= height and tail, (changed, tail)
+    exact = 0
+    if 'fm_leaks_reference' in sym and 'fm_leaks_seed_override' in sym:
+        # Lit-range reads: the hook reads and writes only the pairs a glow reaches on each row. The
+        # same plan over whole rows of a copy (the library's own full-row path) must give every byte.
+        copy = 0x61000000
+        try:
+            uc.mem_map(copy, (pitch * height + 0xFFFF) & ~0xFFFF)
+        except UcError:
+            pass
+        seed_at = sym['fm_leaks_seed_override'][0]
+        for seed in (0x1234567, 0x9E3779B9, 0xDEADBEEF, 0x2545F491, 0x51ED270B, 0x0BADF00D):
+            for level, color in ((1, 0), (2, 1), (2, 2)):
+                uc.mem_write(seed_at, struct.pack('<I', seed))
+                only(**{'LIGHT LEAKS': leaks_value(level, color)})
+                uc.mem_write(plane, gradient * height)
+                uc.mem_write(copy, gradient * height)
+                call(sym['fm_still_probe_resize'][0], 1, args + 0x200, 2, 3, count=400_000_000)
+                call(sym['fm_leaks_reference'][0], copy, pitch, width_b, height, count=400_000_000)
+                got, want = bytes(uc.mem_read(plane, pitch * height)), bytes(uc.mem_read(copy, pitch * height))
+                if got != want:
+                    bad = next(i for i in range(len(got)) if got[i] != want[i])
+                    raise AssertionError(f'LEAKS lit range differs from full rows: seed {seed:#x} level {level} '
+                                         f'color {color}, first at row {bad // pitch} byte {bad % pitch}')
+                exact += want != gradient * height
+        uc.mem_write(seed_at, struct.pack('<I', 0))
+        assert exact >= 6, f'only {exact} of 18 seeded plans drew a leak'
     if os.environ.get('EMU_DUMP_DIR'):
         from PIL import Image
         for color, name in ((0, 'warm'), (1, 'red'), (2, 'rainbow')):
@@ -1172,6 +1390,7 @@ def still_probe_check(uc, call, sym, items):
             Image.frombytes('YCbCr', (width_b // 2, height), bytes(ycc)).convert('RGB').save(
                 os.path.join(os.environ['EMU_DUMP_DIR'], f'leaks-strong-{name}.png'))
     print(f'still probe ok: record and pass through; LIGHT LEAKS STRONG changed {changed}/{height} rows, '
+          f'lit-range reads byte-identical to full rows ({exact} seeded leaks), '
           'padding untouched; OFF leaves the plane alone')
 
 

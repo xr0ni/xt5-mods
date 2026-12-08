@@ -392,6 +392,17 @@ static void lit_row(u32 *row, const struct x70_leak_plan *plan, struct row_glow 
         expired_pairs(row, plan, end, pairs);
 }
 
+/* xt5-mods addition: the pairs first..end-1 any glow reaches on row y (end 0: none), so a caller can read and
+ * write only that stretch. Without the expired look x70_leak_rows touches no other pair. */
+u32 x70_leak_row_range(const struct x70_leak_field *field, u32 y, u32 width, u32 *first, u32 *end)
+{
+    struct row_glow glows[X70_LEAK_BLOBS_MAX];
+    u32 n = row_glows(field, y, width >> 1, glows, first, end);
+    if (!n)
+        *first = *end = 0;
+    return n;
+}
+
 void x70_leak_rows(const struct x70_leak_plan *plan, const struct x70_leak_field *field, unsigned char *rows,
                    u32 stride, u32 width, u32 first, u32 count)
 {

@@ -24,6 +24,7 @@
 #include "xpan.h"
 #include "leaks.h"
 #include "scratch.h"
+#include "trace.h"
 
 uint32_t fm_item_value(unsigned item);
 extern int still_jpeg_encode_start(void *shot, const unsigned *component, const void *plane, ...);
@@ -729,7 +730,11 @@ static void exif_comment(const struct tiff *t, uint32_t exif_ifd)
 uint64_t fm_xpan_head(void *shot, void *info, void *buffer, uint64_t x3, uint64_t x4, uint64_t x5,
                       uint64_t x6, uint64_t x7)
 {
+    fm_trace_still_mark();
+    fm_trace(FM_EV_FX, FM_FX_EXIF_STOCK, 0);
     uint64_t result = still_exif_build(shot, info, buffer, x3, x4, x5, x6, x7);
+    fm_trace(FM_EV_FX_DONE, FM_FX_EXIF_STOCK, (uint32_t)result);
+    fm_trace_still_mark();
     if (!shot || !info || !buffer || *(const volatile uint32_t *)((const uint8_t *)info + 4) != 0)
         return result;
     unsigned length = 0;
@@ -743,11 +748,13 @@ uint64_t fm_xpan_head(void *shot, void *info, void *buffer, uint64_t x3, uint64_
     bool dsq = ratio > 100;
     if (!comment && !crop && !dsq)
         return result;
+    fm_trace(FM_EV_FX, FM_FX_EXIF_PATCH, (comment ? 1u : 0u) | (crop ? 2u : 0u) | (dsq ? 4u : 0u));
     struct tiff t;
     uint32_t exif_ifd = 0;
     unsigned why = exif_open(buffer, &t, &exif_ifd);
     if (why) {
         fm_xpan_exif[0] = why;
+        fm_trace(FM_EV_FX_DONE, FM_FX_EXIF_PATCH, why);
         return result;
     }
     if (comment)
@@ -768,6 +775,7 @@ uint64_t fm_xpan_head(void *shot, void *info, void *buffer, uint64_t x3, uint64_
             fm_sidecar_note(shot, width, height, g.picture);
     }
     __asm__ volatile("dsb sy" ::: "memory");
+    fm_trace(FM_EV_FX_DONE, FM_FX_EXIF_PATCH, fm_xpan_exif[0]);
     return result;
 }
 X70_HOOK_CALL(still_exif_head, still_exif_build, 1, fm_xpan_head);
