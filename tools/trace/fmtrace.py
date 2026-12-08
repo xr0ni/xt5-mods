@@ -87,7 +87,7 @@ def describe(r):
             (' (merged)' if e == 'FX_DONE' and a == 5 and b else '')
     if e in ('STILL_IN', 'STILL_OUT'):
         return f"site {chr(a) if 32 <= a < 127 else a}" + (f' component {b}' if e == 'STILL_IN' else f' depth {b}')
-    if e.startswith('CARD_'):
+    if e.startswith('CARD_') and e not in ('CARD_FREE', 'CARD_SAVED'):
         return CARD.get(a, f'job {a}')
     if e in ('STOCK_OP', 'STOCK_OP_DONE'):
         return OPS.get(a, f'op {a}')
