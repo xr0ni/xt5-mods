@@ -228,7 +228,9 @@ void fm_hang_key(unsigned code, unsigned phase)
     }
     if (reason == 1 && auto_done)
         reason = 0;
-    if (!reason || (last_dump && t - last_dump < 60 * hz))
+    /* at most once a minute for the automatic dump; BACK x5 every 15 s (a freeze soon after a test dump
+     * was lost twice to the minute limit, camera 2026-12-07) */
+    if (!reason || (last_dump && t - last_dump < (reason == 2 ? 15 : 60) * hz))
         return;
     uint64_t still = fm_trace_log.still_last;
     bool stuck_still = fm_trace_log.still_depth && t - still > 30 * hz;

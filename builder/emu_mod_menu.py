@@ -479,7 +479,7 @@ def stamp_check(uc, call, sym, items):
 
 def hang_check(uc, call, sym):
     r"""Hang dump (hangdump.c): the dump of a fake ThreadX task list decodes back exactly (tools/trace/fmhang.py),
-    and BACK x5 writes FUJIMOD\HANG.BIN only when no still is being saved, at most once a minute."""
+    and BACK x5 writes FUJIMOD\HANG.BIN only when no still is being saved, at most every 15 s (the automatic dump once a minute)."""
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tools', 'trace'))
     import fmhang
     from unicorn import UC_HOOK_CODE
@@ -583,7 +583,7 @@ def hang_check(uc, call, sym):
     assert result == 2, result                            # the stubbed open fails: nothing written, no crash
     for _ in range(5):
         key(0x9)
-    assert dumps() == d0 + 1, 'second hang dump within a minute'
+    assert dumps() == d0 + 1, 'second BACK x5 dump within 15 s'
     # Automatic: a key press with a stock request pending over 15 s writes HANG.BIN, once per power-on.
     def stuck():                                         # pending since tick 1, no dump yet
         fresh()
@@ -607,7 +607,7 @@ def hang_check(uc, call, sym):
     for a, b in saved.items():
         uc.mem_write(a, b)
     print(f'hang dump ok: 3 fake tasks, box, card slots and the trace saved in {size} bytes and decoded '
-          '(fmhang.py); BACK x5 writes HANGB.BIN, not during a still, once a minute; a stuck request writes '
+          '(fmhang.py); BACK x5 writes HANGB.BIN, not during a still, at most every 15 s; a stuck request writes '
           'HANG.BIN once per power-on; the dump traces none of its own file calls')
 
 
