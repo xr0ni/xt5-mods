@@ -115,8 +115,9 @@ def describe(r):
     if e == 'UI_STATE':
         return f'stock pending {a} ui_mode {b}'
     if e == 'XC_REFUSED':
-        why = [w for bit, w in ((1, 'still being saved'), (2, 'stock UI request pending')) if a & bit]
-        return f'{" + ".join(why) or a} (pending {b})'
+        why = {1: 'still being saved', 2: 'stock screen change pending', 3: 'camera MENU open',
+               4: 'not the shooting screen'}.get(a, a)
+        return f'{why} (pending {b})'
     if e == 'FX_SKIPPED':
         return f'effects skipped: previous still still encoding ({a} step in progress)'
     if e == 'LUT_LOAD':

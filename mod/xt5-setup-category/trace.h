@@ -51,7 +51,7 @@
     X(LUT_LOAD_DONE)   /* a = slot, b = status                                                      */ \
     X(USB_DEBUG_ON)    /* FF80 memory read enabled (config byte 0xf7 set): a = old value           */ \
     X(UI_STATE)        /* stock UI state: a = pending (0x25f4f24), b = ui_mode (0x25f4f18)         */ \
-    X(XC_REFUSED)      /* MODS push ignored while busy: a = why (1 card busy, 2 stock pending), b = pending */ \
+    X(XC_REFUSED)      /* MODS push left to stock: a = why (2 screen change pending, 3 camera MENU open, 4 not shooting mode), b = pending */ \
     X(FX_SKIPPED)      /* a still's effects skipped: the previous still was still encoding, a = depth */ \
     X(RECIPE_APPLY)    /* recipe applied live (camera property writes + preview refresh): a = writes */ \
     X(RECIPE_APPLY_DONE) \

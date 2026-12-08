@@ -739,8 +739,14 @@ void fm_input_hook(void)
     fm_card_flush();                          /* postponed settings/LUT card work, once the still is saved */
 
     if (!fm_xcape_on) {
-        if (code == XC_OPEN_CODE && phase == 0 && *UI_MODE != UI_REC)
-            return;                           /* playback etc.: the push is stock's (MODS is a live-view menu) */
+        /* Only on the plain shooting screen. Playback, the camera MENU (still REC mode underneath: a push
+         * there froze the camera, 2026-12-07) and a stock screen change in progress keep the push stock's. */
+        if (code == XC_OPEN_CODE && phase == 0 &&
+            (*UI_MODE != UI_REC || *UI_PENDING || *(const volatile uint32_t *)(menu_cursor + 0x1ab8))) {
+            fm_trace(FM_EV_XC_REFUSED, *(const volatile uint32_t *)(menu_cursor + 0x1ab8) ? 3 : *UI_PENDING ? 2 : 4,
+                     *UI_PENDING);
+            return;
+        }
         if (code == XC_OPEN_CODE && phase == 0) {
             fm_trace(FM_EV_UI_STATE, *UI_PENDING, *UI_MODE);
             fm_xcape_open();
