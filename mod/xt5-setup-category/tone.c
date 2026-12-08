@@ -24,13 +24,9 @@ extern volatile uint32_t fm_grain_runs;            /* grain.c run counter (bumpe
  * Hues (x70_tone_fx.h): 0 RED 1 ORANGE 2 YELLOW 3 GREEN 4 CYAN 5 BLUE 6 PURPLE 7 MAGENTA. */
 static const uint8_t split_presets[9][4] = {
     {0, 4, 0, 1}, {1, 4, 1, 1}, {2, 4, 2, 1}, {1, 5, 1, 2}, {2, 5, 2, 2}, {1, 3, 1, 7}, {1, 6, 1, 1},
-    {1, 3, 0, 0},   /* PARTY FLASH WEAK: 35mm with direct front flash -- green shadows (grey 25 -> 19/29/20,
-                     * 128 -> 127/129/126), highlights untouched */
-    {1, 3, 0, 0},   /* PARTY FLASH STRONG: the same, shadow amount 8 instead of 6 (split_amount below) */
+    {1, 3, 0, 0},   /* PARTY FLASH WEAK: a green cast in the shadows (party_tables below); the library's tint is replaced */
+    {1, 3, 0, 0},   /* PARTY FLASH STRONG: the same, more of it */
 };
-/* Shadow tint amount for a preset whose library strength is WEAK (amount 6), or 0 to keep the library's.
- * tone_fx.c's offsets are linear in the amount, so fm_tone_begin rescales them (shadow-only presets). */
-static const uint8_t split_amount[9] = {0, 0, 0, 0, 0, 0, 0, 0, 8};
 static unsigned split_choice;
 
 static struct x70_tone_tables tables;
@@ -40,6 +36,47 @@ static uint64_t ticks(void)
     uint64_t t;
     __asm__ volatile("isb; mrs %0, cntvct_el0" : "=r"(t));
     return t;
+}
+
+/* PARTY FLASH (35mm with a direct front flash): a faint deep-green cast in the shadows; mid-tones,
+ * highlights and pure black left alone. Replaces the library's shadow tint.
+ *
+ * The cast scales with brightness: offset(m) = S * m * (1 - m / PARTY_SPAN)^2 * min(1, m / full) along an
+ * emerald hue (the library's GREEN turned 8 degrees toward CYAN). A fixed offset (the library's, and
+ * 4279ab1's) is nearly all colour on a near-black pixel: on a direct-flash shot, where 75-80 % of the frame is
+ * luma 0-16, 4279ab1 turned the whole background pure green. Here lumas below 12 get 2 codes at most, the most
+ * chroma (3-4 codes) sits around luma 32, nothing from luma PARTY_SPAN up. Luma is never changed. STRONG fades
+ * in over the darkest 8 lumas so it can be stronger above them without greening the blacks.
+ *   grey in   8      12       20       32       45       60       96+       (R/G/B, BT.601)
+ *   WEAK     7/9/6  9/14/10  16/22/18 28/35/28 41/48/41 57/62/58 unchanged   S 0.234, full 1
+ *   STRONG   5/10/6 9/14/10  16/23/16 26/36/28 41/48/41 57/62/58 unchanged   S 0.30,  full 8
+ * Checked on a reconstructed untinted direct-flash shot before the camera (DEVLOG). */
+enum { PARTY_SPAN = 96, PARTY_CB = -65, PARTY_CR = -111 };   /* hue: Q7 unit vector */
+static const struct { uint8_t s_q8, full; } party[2] = {{60, 1}, {77, 8}};   /* WEAK, STRONG */
+
+static int party_offset(unsigned s_q8, unsigned full, unsigned m, int hue)   /* see above, rounded */
+{
+    if (m >= PARTY_SPAN)
+        return 0;
+    const uint64_t den = 256ull * PARTY_SPAN * PARTY_SPAN * 128u * full;
+    uint64_t num = (uint64_t)s_q8 * m * (PARTY_SPAN - m) * (PARTY_SPAN - m) * (uint64_t)(hue < 0 ? -hue : hue) *
+                   (m < full ? m : full);
+    int v = (int)((num + den / 2) / den);
+    return hue < 0 ? -v : v;
+}
+
+static void party_tables(struct x70_tone_tables *t, unsigned s_q8, unsigned full)
+{
+    for (unsigned m = 0; m < 256; ++m) {
+        int cb = party_offset(s_q8, full, m, PARTY_CB), cr = party_offset(s_q8, full, m, PARTY_CR);
+        t->chroma[m] = (t->chroma[m] & 0x1ffu) | (unsigned)(cb + 128) << 16 | (unsigned)(cr + 128) << 24;
+    }
+    for (unsigned r2 = 0; r2 < 511; ++r2) {   /* as x70_tone_prepare builds them */
+        unsigned c = t->chroma[r2 >> 1];
+        int scale = (int)(c & 0x1ffu);
+        t->sums[r2].cb = 128 - 128 * scale + (int)(c >> 16 & 255u) * 256;
+        t->sums[r2].cr = 128 - 128 * scale + (int)(c >> 24) * 256;
+    }
 }
 
 /* TONE settings from the menu; returns 1 if any grade is active (x70_tone_active). */
@@ -60,27 +97,6 @@ static int tone_settings(struct x70_tone_settings *s)
     return x70_tone_active(s, 0);
 }
 
-/* Scale the WEAK (amount 6) shadow tint to `amount`: Cb/Cr offsets by amount/6, then rebuild sums[] as
- * x70_tone_prepare does. Only for presets with no highlight tint (mono is never set here). */
-static void tone_rescale_shadow(struct x70_tone_tables *t, unsigned amount)
-{
-    for (unsigned m = 0; m < 256; ++m) {
-        unsigned c = t->chroma[m];
-        int cb = (int)(c >> 16 & 255u) - 128, cr = (int)(c >> 24) - 128;
-        cb = (cb * (int)amount + (cb < 0 ? -3 : 3)) / 6;
-        cr = (cr * (int)amount + (cr < 0 ? -3 : 3)) / 6;
-        cb = cb < -127 ? -127 : cb > 127 ? 127 : cb;
-        cr = cr < -127 ? -127 : cr > 127 ? 127 : cr;
-        t->chroma[m] = (c & 0xffffu) | (unsigned)(cb + 128) << 16 | (unsigned)(cr + 128) << 24;
-    }
-    for (unsigned r2 = 0; r2 < 511; ++r2) {
-        unsigned c = t->chroma[r2 >> 1];
-        int scale = (int)(c & 0x1ffu);
-        t->sums[r2].cb = 128 - 128 * scale + (int)(c >> 16 & 255u) * 256;
-        t->sums[r2].cr = 128 - 128 * scale + (int)(c >> 24) * 256;
-    }
-}
-
 /* Prepare the tone tables for a width_px x height picture; 1 if TONE is active and prepared, else 0. */
 static int fm_tone_begin(struct x70_tone_tables *t, uint32_t width_px, uint32_t height)
 {
@@ -89,9 +105,8 @@ static int fm_tone_begin(struct x70_tone_tables *t, uint32_t width_px, uint32_t 
         return 0;
     if (!x70_tone_prepare(&s, 0, 0, width_px, height, t))
         return 0;
-    unsigned amount = split_amount[split_choice];
-    if (amount && s.shadow == 1 && !s.highlight)
-        tone_rescale_shadow(t, amount);
+    if (split_choice >= 7 && split_choice <= 8 && !s.highlight)
+        party_tables(t, party[split_choice - 7].s_q8, party[split_choice - 7].full);
     return 1;
 }
 

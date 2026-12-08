@@ -362,6 +362,18 @@ def ports_pixels_check(uc, call, sym, items, apply):
     sh, hl = 8, w - 40
     assert px(data, sh, cy, 2) > 128 and px(data, sh, cy, 3) < 128, ('shadows not cyan', px(data, sh, cy, 2), px(data, sh, cy, 3))
     assert px(data, hl, cy, 3) > 128 and px(data, hl, cy, 2) < 128, ('highlights not orange', px(data, hl, cy, 2), px(data, hl, cy, 3))
+    for preset, name in ((7, 'PARTY FLASH WEAK'), (8, 'PARTY FLASH STRONG')):   # a green cast in the shadows (tone.c)
+        rows, data = tone(SPLIT_TONING=preset)
+        peak = 0
+        for x in range(0, w, 2):
+            i, y, cb, cr = px(rows, x, cy), px(data, x, cy), px(data, x, cy, 2) - 128, px(data, x, cy, 3) - 128
+            assert y == i, (name, 'luma changed', i, y)
+            if i >= 96:
+                assert (cb, cr) == (0, 0), (name, 'tinted a mid-tone/highlight', i, cb, cr)
+            assert cb <= 0 and cr <= 0 and -cr <= (2 if i < 12 else 4) and -cb <= 3 and -cr * 100 <= max(i, 1) * 26, (name, 'not a faint green', i, cb, cr)
+            peak = min(peak, cr)
+        assert peak <= -2, (name, 'no green cast', peak)
+        print(f'ports tone ok: {name} shadows get a faint green (peak Cr {peak}, at most 2 codes near black), luma kept, luma 96+ untouched')
     tone_runs = struct.unpack('<I', uc.mem_read(sym['fm_tone_runs'][0], 4))[0]
     print(f'ports tone ok: VIGNETTE darkens corners only, ROLLOFF eases highlights into white (shadows kept), SPLIT TONING tints '
           f'shadows cyan / highlights orange; OFF leaves the plane ({tone_runs} runs)')

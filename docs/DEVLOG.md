@@ -457,3 +457,8 @@ Process rules learned:
 - Saved values version 8.
 - Emulator: both mist presets add a local neutral glow; render confirms white (vs halation warm). All other checks pass.
 - NOT done (and why): Film Grain + Clarity are native X-T5 features (redundant + full-frame perf risk). Noise-reduction "improve" is ambiguous (direction unclear) — left for confirmation. Recipes-to-C1-C7 is the FujiMod `recipes` mod: 12 sources + ~25 lib deps + X-T5 custom-settings storage RE; a multi-session subsystem, not attempted unattended.
+
+## PARTY FLASH: brightness-scaled green cast (2026-12-08)
+- The first fixed green offset held to the deep shadows made direct-flash shots look "like the Matrix": 75-80 % of such a frame is luma 0-16, and an offset of ~8 codes on luma ~10 clips red and blue to zero (pure green). Measured on the camera's JPEGs (Cb/Cr -5/-8 over luma 8-16 for STRONG).
+- Now offset = S * luma * (1 - luma/96)^2 (S 0.14 WEAK, 0.20 STRONG): at most 1 code near black, peak 2 codes around luma 32, nothing from 96 up, luma never changed. Chosen by rendering candidates on the camera shot with the old tint removed (the old tables invert exactly); the C tables match that render exactly.
+- Then a bit stronger, per the owner: WEAK S 0.234 (a touch above the previous STRONG), STRONG S 0.30 with a fade-in over lumas 0-8 so the blacks stay black. Peak Cr 3 / 4 codes around luma 32; lumas below 12 at most 2.
