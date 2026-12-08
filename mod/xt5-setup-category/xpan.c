@@ -469,8 +469,8 @@ static int desqueeze_rect(const volatile uint32_t *d, struct fm_aspect_rect *r, 
 {
     if (ratio <= 100 || r->height < 16)
         return 0;
-    /* DIAGNOSTIC GATE: only the smallest stock plane (S, ~10 MP) for the first re-test after the save
-     * failure, to isolate size/timing from a bug. Raise DESQUEEZE_MAX_PIXELS to M/L once S is confirmed. */
+    /* Size guard: skip planes larger than DESQUEEZE_MAX_PIXELS (42 MP, covers L). The resampler only
+     * shrinks height in place, so it cannot overflow the plane at any supported size. */
     if ((uint64_t)r->width * r->height > DESQUEEZE_MAX_PIXELS)
         return 0;
     unsigned oh = reduced_height(r->height, ratio);

@@ -193,12 +193,14 @@ def compile_objects(mod_dir, flags, includes, out_dir):
     # Optional per-source extra flags (mod.json "file_flags": {"tone_fx.c": "-O2"}), appended AFTER the
     # shared flags so a per-file -O2 overrides the global -Os for a hot pixel loop. clang takes the last -O.
     file_flags = meta.get("file_flags", {}) or {}
+    # On-card DIAG/ATLAS/RBANK diagnostic subsystem: off by default (clean release), on with env XCAPE_DIAG=1.
+    diag_flag = "-DFM_DIAG=1" if os.environ.get("XCAPE_DIAG", "").lower() in ("1", "true", "yes", "on") else "-DFM_DIAG=0"
     objects = []
     for source in meta["sources"]:
         src = mod_dir / source
         obj = out_dir / (Path(source).stem + ".o")
         extra = file_flags.get(source, "").split()
-        run([tool("clang"), *COMPILE_FLAGS, *arch_flags, *extra,
+        run([tool("clang"), *COMPILE_FLAGS, *arch_flags, diag_flag, *extra,
              *(arg for inc in includes for arg in ("-I", str(inc))),
              "-c", str(src), "-o", str(obj)])
         objects.append(obj)

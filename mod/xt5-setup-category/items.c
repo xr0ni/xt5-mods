@@ -53,8 +53,8 @@ static const struct fm_choice aspect[] = {{.stock = STOCK_OFF}, {.text = u"17:6"
 /* SURROUND VIEW (framing.c, as x70view's): how live view marks the crop. LINE: its edges; SEMI-TRANSPARENT /
  * BLACK: the 3:2 area outside it shaded under the stock info. */
 static const struct fm_choice surround_view[] = {{.text = u"LINE"}, {.text = u"SEMI-TRANSPARENT"}, {.text = u"BLACK"}};
-/* DESQUEEZE (desqueeze.c): compress the JPEG height by the anamorphic squeeze factor so the output file
- * is correctly proportioned. value = ratio*100, widest first; value order = desqueeze.c. */
+/* DESQUEEZE (xpan.c): compress the JPEG height by the anamorphic squeeze factor so the output file
+ * is correctly proportioned. value = ratio*100, widest first; value order = xpan.c desqueeze_ratio. */
 static const struct fm_choice desqueeze_opts[] = {{.stock = STOCK_OFF}, {.text = u"1.25X"}, {.text = u"1.33X"},
                                                   {.text = u"1.50X"}, {.text = u"1.60X"}, {.text = u"1.80X"},
                                                   {.text = u"2.00X"}};
@@ -73,8 +73,7 @@ static const struct fm_choice vignette_opts[] = {{.stock = STOCK_OFF}, {.text = 
 static const struct fm_choice rolloff_opts[] = {{.stock = STOCK_OFF}, {.text = u"WEAK"}, {.text = u"STRONG"}};
 static const struct fm_choice split_opts[] = {{.stock = STOCK_OFF}, {.text = u"TEAL/ORANGE WEAK"}, {.text = u"TEAL/ORANGE STRONG"},
                                               {.text = u"BLUE/YELLOW WEAK"}, {.text = u"BLUE/YELLOW STRONG"},
-                                              {.text = u"GREEN/MAGENTA"}, {.text = u"PURPLE/ORANGE"},
-                                              {.text = u"PARTY FLASH WEAK"}, {.text = u"PARTY FLASH STRONG"}};   /* green shadows, highlights clean */
+                                              {.text = u"GREEN/MAGENTA"}, {.text = u"PURPLE/ORANGE"}};
 /* DIGITAL CROP (xpan.c): centered 3:2 window of 1/factor, saved at its own size; ASPECT RATIO applies inside it. */
 /* LUT (lut.c): FUJIMOD\LUTS\LUT1.BIN .. LUT7.BIN, made from .cube files by tools/lut/cube_to_xlut.py. */
 static const struct fm_choice lut_opts[] = {{.stock = STOCK_OFF}, {.text = u"LUT 1"}, {.text = u"LUT 2"}, {.text = u"LUT 3"},
@@ -95,7 +94,7 @@ const struct fm_item fm_items[SETUP_CATEGORY_ITEMS] = {
     /* ASPECT RATIO (xpan.c) and SURROUND VIEW (framing.c). Indexes FM_ITEM_ASPECT / FM_ITEM_SURROUND (xpan.h). */
     {.label = u"ASPECT RATIO", .count = 8, .initial = 0, .choices = aspect},
     {.label = u"SURROUND VIEW", .count = 3, .initial = 0, .choices = surround_view},
-    /* DESQUEEZE (desqueeze.c). Index FM_ITEM_DESQUEEZE (xpan.h). */
+    /* DESQUEEZE (xpan.c). Index FM_ITEM_DESQUEEZE (xpan.h). */
     {.label = u"DESQUEEZE", .count = 7, .initial = 0, .choices = desqueeze_opts},
     /* RECIPE: the single picker slot. Its row opens the catalog picker (RECIPES.IDX + RECIPES\*.JSN) and
      * applies the chosen recipe live; the row label shows the loaded recipe name (menu.c). To then keep it
@@ -106,7 +105,7 @@ const struct fm_item fm_items[SETUP_CATEGORY_ITEMS] = {
     {.label = u"MATTE", .count = 7, .initial = 0, .choices = matte_opts},
     {.label = u"VIGNETTE", .count = 4, .initial = 0, .choices = vignette_opts},
     {.label = u"HIGHLIGHT ROLLOFF", .count = 3, .initial = 0, .choices = rolloff_opts},
-    {.label = u"SPLIT TONING", .count = 9, .initial = 0, .choices = split_opts},
+    {.label = u"SPLIT TONING", .count = 7, .initial = 0, .choices = split_opts},
     {.label = u"DIGITAL CROP", .count = 5, .initial = 0, .choices = dcrop_opts},
     /* LUT (leaks.h FM_ITEM_LUT 17): Xcape catalog TONE page only, like the x70 ports. */
     {.label = u"LUT", .count = 8, .initial = 0, .choices = lut_opts},

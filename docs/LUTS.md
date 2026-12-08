@@ -81,7 +81,7 @@ The LUT is a full-frame pass (40 MP at L), the kind of work
 [MODS.md](MODS.md#the-one-rule-for-new-still-effects) warns about. Reads use the fast path from
 `scratch.h`, like GRAIN and TONE.
 
-Each shot's time is logged to `FUJIMOD/LUTTIME.TXT` (written when any MODS menu row is changed, so it never
+In a diagnostic build (`FM_DIAG=1`; release builds leave it out), each shot's time is logged to `FUJIMOD/LUTTIME.TXT` (written when any MODS menu row is changed, so it never
 costs shot time): total, uncached plane reads, lookups, writes, in microseconds, for the last 8 shots.
 On the camera, an L JPEG with LUT 1:
 

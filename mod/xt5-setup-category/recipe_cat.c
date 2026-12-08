@@ -10,8 +10,6 @@
 
 unsigned read_file(const char *name, void *buf, unsigned cap);   /* menu.c: reads A:\FUJIMOD\<name> */
 
-volatile int recipe_cat_dbg[8];                                  /* 0 idx_bytes, 7 count (debug) */
-
 static void copy_str(char *dst, const char *src, unsigned cap)
 {
     unsigned i = 0;
@@ -36,7 +34,6 @@ int recipe_catalog(struct recipe_catalog *cat)
 {
     static char idx[8192];
     cat->count = 0;
-    for (int i = 0; i < 8; ++i) recipe_cat_dbg[i] = 0;
 
     /* Row 0 is NONE (no file): picking it clears the loaded recipe + its Exif comment (menu.c
      * recipe_apply_index). An empty slot also shows as row 0, so a slot always opens on a real row. */
@@ -45,7 +42,6 @@ int recipe_catalog(struct recipe_catalog *cat)
     cat->count = 1;
 
     unsigned idxlen = read_file("RECIPES.IDX", idx, sizeof idx);
-    recipe_cat_dbg[0] = (int)idxlen;
     if (!idxlen)
         return 1;                                   /* just NONE */
 
@@ -87,6 +83,5 @@ int recipe_catalog(struct recipe_catalog *cat)
         cat->files[j] = key;
     }
 
-    recipe_cat_dbg[7] = (int)cat->count;
     return (int)cat->count;
 }

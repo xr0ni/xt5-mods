@@ -1,6 +1,6 @@
 {
   "name": "xt5-setup-category",
-  "description": "Development-only X-T5 4.31 SD-card MOD MENU runtime: menu framework, SD card values, OSD drawing (FRAMING GUIDELINE) and still effects (LIGHT LEAKS)",
+  "description": "Fuji Xcape X-T5 4.31 SD-card MOD MENU runtime: menu framework, SD card values, OSD drawing (FRAMING GUIDELINE) and still effects (LIGHT LEAKS)",
   "targets": [
     "xt5-431"
   ],

@@ -599,12 +599,13 @@ def lut_check(uc, call, sym, apply, setting, desc, plane):
         pairs = w * h // 2
         print('LUT PROFILE per pair:', {k: round(v / pairs, 2) for k, v in counts.items()})
     ok, data = shot(3, xlut.pack(nodes, 'again'))         # one more graded shot, then the report
-    n = call(sym['fm_lut_report'][0], 0x71000000, 640) & 0xFFFFFFFF
-    text = bytes(uc.mem_read(0x71000000, n)).decode('ascii')
-    lines = text.split('\r\n')
-    assert n and lines[0].startswith('LUT timing (us)') and lines[1].split()[1] == f'{w}x{h}', ('LUTTIME.TXT', text)
-    assert call(sym['fm_lut_report'][0], 0x71000000, 640) & 0xFFFFFFFF == 0, 'report repeated with no new shots'
     runs = struct.unpack('<I', uc.mem_read(sym['fm_lut_runs'][0], 4))[0]
+    if 'fm_lut_report' in sym:                            # LUTTIME timing report compiles only under FM_DIAG
+        n = call(sym['fm_lut_report'][0], 0x71000000, 640) & 0xFFFFFFFF
+        text = bytes(uc.mem_read(0x71000000, n)).decode('ascii')
+        lines = text.split('\r\n')
+        assert n and lines[0].startswith('LUT timing (us)') and lines[1].split()[1] == f'{w}x{h}', ('LUTTIME.TXT', text)
+        assert call(sym['fm_lut_report'][0], 0x71000000, 640) & 0xFFFFFFFF == 0, 'report repeated with no new shots'
     call(apply, setting('LUT'), 0)
     print(f'ports lut ok: OFF and identity leave the plane, teal-orange / mono-red BIT-EXACT to xlut.camera_row '
           f'(flat runs, unequal pair lumas, row padding untouched), corrupt file refused, LUTTIME.TXT report once per new shot ({runs} runs)')

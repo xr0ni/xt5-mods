@@ -1,6 +1,10 @@
 #include "x70mod.h"
 #include "menu_ids.h"
 
+#ifndef FM_DIAG
+#define FM_DIAG 0
+#endif
+
 .text
 .balign 4
 
@@ -43,10 +47,12 @@ fm_setup_category_availability_gate:
     b ui_setting_availability + 4
 x70_hook_insn_replay ui_setting_availability, fm_setup_category_availability_gate, sub sp, sp, #0x440
 
+#if FM_DIAG
 /* RECIPE PROBE (temporary): observe every fuji_native_property_write(id, value, flags) and continue.
  * Logs (id, value) to fm_prop_log's ring (menu.c), then replays the stock prologue and runs the real
  * function unchanged. Preserves x0-x8 and x29/x30 across the C call (x30 holds the caller's return
- * address, which the replayed stp must still save). Read-only: it never alters the write. */
+ * address, which the replayed stp must still save). Read-only: it never alters the write.
+ * DIAGNOSTIC ONLY: compiled out of release builds (FM_DIAG=0) so no hook is installed on every property write. */
 fm_prop_log_gate:
     stp x29, x30, [sp, #-0x60]!
     stp x0, x1, [sp, #0x10]
@@ -64,6 +70,7 @@ fm_prop_log_gate:
     stp x29, x30, [sp, #-0x10]!     /* replayed stock first instruction */
     b fuji_native_property_write + 4
 x70_hook_insn_replay fuji_native_property_write, fm_prop_log_gate, stp x29, x30, [sp, #-0x10]!
+#endif  /* FM_DIAG */
 
 /* Physical input: on every menu-navigation dispatch, read ui_current_event (0x25E3760) and drive the Xcape
  * menu, consuming handled events (menu.c fm_input_hook zeroes the code). Then replay the stock prologue and

@@ -696,19 +696,6 @@ static void fm_recipe_apply(const struct recipe *r)
         ((void (*)(unsigned))(uintptr_t)0x132D678u)(0);
 }
 
-void fm_recipe_dry_run(void)
-{
-    static char buf[2048];
-    struct recipe r;
-    unsigned n = read_file("RECIPE.JSN", buf, sizeof buf);
-    if (!n) { fm_recipe_status = 2; return; }
-    if (recipe_parse(buf, n, &r) <= 0) { fm_recipe_status = 3; return; }
-    fm_recipe_apply(&r);
-    fm_recipe_writes = r.count;
-    fm_recipe_status = 1;
-}
-
-
 /* Apply catalog recipe `row` (a picker selection): read RECIPES\<file> and set the live settings.
  * Bounds-checked; a bad index or unreadable file is a safe no-op. */
 void recipe_apply_index(unsigned row)
@@ -838,19 +825,23 @@ void fm_xc_slots_load(int *idx)
  * mirror the stock Edit/Save setup (sub_2BA0B94: prime 0x25F6C3C via sub_130C9A8) so sub_11336E8 stages
  * current->bank correctly, then sub_12DA734 commits + names it -- the camera's own locks/flush. Camera-only
  * (fm_xc_live). Writes RBANK.TXT before and after so a hang/reboot still leaves evidence on the card. */
+#if FM_DIAG   /* RBANK.TXT bank-recall evidence log -- diagnostic only */
 static void bk_num(char *o, unsigned *k, unsigned v) { char t[12]; unsigned m = 0; do { t[m++] = (char)('0' + v % 10); v /= 10; } while (v); while (m) o[(*k)++] = t[--m]; }
 static void bk_str(char *o, unsigned *k, const char *s) { while (*s) o[(*k)++] = *s++; }
+#endif
 
 int recipe_save_native(unsigned slot, const char *name)
 {
     if (!fm_xc_live || slot >= 7) return 0;
     if (!name) name = "";
+#if FM_DIAG
     char d[160]; unsigned k = 0;
     bk_str(d, &k, "bank slot "); bk_num(d, &k, slot);
     bk_str(d, &k, " ctx "); bk_num(d, &k, *(volatile uint32_t *)0x25F6C3Cu);
     bk_str(d, &k, " name "); bk_str(d, &k, name[0] ? name : "-");
     bk_str(d, &k, " ATTEMPT\n"); d[k] = 0;
     write_file("RBANK.TXT", d, k);
+#endif
 
     *(volatile uint32_t *)0x2600598u = slot;                        /* stills edit-target bank (identity-mapped) */
     unsigned v0 = *(volatile uint32_t *)0x25F6C3Cu;                 /* mirror sub_2BA0B94's stage setup */
@@ -859,8 +850,10 @@ int recipe_save_native(unsigned slot, const char *name)
     ((void (*)(void))(uintptr_t)0x11336E8u)();                     /* stage current settings -> bank */
     ((void (*)(const char *))(uintptr_t)0x12DA734u)(name);         /* commit + name the bank */
 
+#if FM_DIAG
     k = 0; bk_str(d, &k, "bank slot "); bk_num(d, &k, slot); bk_str(d, &k, " DONE\n"); d[k] = 0;
     write_file("RBANK.TXT", d, k);
+#endif
     return 1;
 }
 
@@ -970,11 +963,21 @@ static void settings_save(void)
 extern volatile uint32_t fm_osd_frames, fm_osd_closed_frames;
 volatile uint32_t fm_menu_parks;
 
-enum { DIAG_BYTES = 8192, CURSOR_DEPTH = 0x1a34 };  /* CURSOR_ACTIVE: above */
-static char diag_text[DIAG_BYTES];
-static unsigned diag_length, diag_sessions, diag_lookups;
+#ifndef FM_DIAG
+#define FM_DIAG 0        /* 1 = compile the on-card DIAG/ATLAS/RBANK diagnostic subsystem (build with XCAPE_DIAG=1) */
+#endif
+
+enum { CURSOR_DEPTH = 0x1a34 };   /* cursor depth field, used by the input handler (production); CURSOR_ACTIVE: above */
+
+/* Menu-session tracking. Kept even when diagnostics are compiled out (FM_DIAG=0) so diag_menu still fires
+ * fm_clock_sync (RTC for datestamp) and the RAW sidecar flush once per MENU session. */
 static uint32_t diag_closed;
 static bool diag_active;
+
+#if FM_DIAG
+enum { DIAG_BYTES = 8192 };
+static char diag_text[DIAG_BYTES];
+static unsigned diag_length, diag_sessions, diag_lookups;
 
 static void put(const char *text)
 {
@@ -1276,11 +1279,16 @@ static void fm_atlas_dump(void)
     atlas_flush();                      /* write the final partial buffer (ATLAS0..ATLAS<n-1>.TXT total) */
 }
 
+#endif  /* FM_DIAG */
+
 /* Every lookup with MENU open (S.L i<id>), and the first with it closed (S close); written to the
- * SD card at once when the cursor is on our nodes, at a session's first lookup and on close. */
+ * SD card at once when the cursor is on our nodes, at a session's first lookup and on close.
+ * The shell always compiles -- it fires fm_clock_sync + the RAW sidecar flush per session; the DIAG.TXT
+ * building/writing inside is compiled only when FM_DIAG=1. */
 static void diag_menu(bool open, unsigned flags, int id, const void *caller)
 {
     if (!open) {
+#if FM_DIAG
         if (diag_active) {
             diag_active = false;
             diag_room();
@@ -1292,6 +1300,9 @@ static void diag_menu(bool open, unsigned flags, int id, const void *caller)
             else
                 write_file("DIAG.TXT", diag_text, diag_length);
         }
+#else
+        diag_active = false;
+#endif
         fm_card_flush();
         return;
     }
@@ -1301,16 +1312,21 @@ static void diag_menu(bool open, unsigned flags, int id, const void *caller)
         fm_clock_sync();                      /* datestamp.c: the RTC is read here, never on the still task */
         diag_active = true;
         diag_closed = closed;
+#if FM_DIAG
         diag_lookups = 0;
         ++diag_sessions;
+#endif
     }
+#if FM_DIAG
     ++diag_lookups;
+#endif
     if (!start) {
         fm_card_flush();                      /* postponed card work, once the still has reached the card */
         return;
     }
     bool busy = fm_card_busy();
     fm_trace(FM_EV_MENU_SESSION, (uint32_t)id, busy);
+#if FM_DIAG
     diag_room();
     put_number(diag_sessions, 10), put(" open i"), put_number((uint32_t)id, 10);
     put(" f"), put_number(flags, 16), put(" closed"), put_number(closed, 10);
@@ -1357,6 +1373,11 @@ static void diag_menu(bool open, unsigned flags, int id, const void *caller)
     put("ATLAS t"), put_number(fm_atlas_tabs, 10), put(" p"), put_number(fm_atlas_pages, 10);
     put(" s"), put_number(fm_atlas_settings, 10), put(" files"), put_number(atlas_file_n, 10), put("\r\n");
     write_file("DIAG.TXT", diag_text, diag_length);
+#endif  /* FM_DIAG */
+    if (busy) {                               /* sidecars too wait for a quiet lookup (FM_DIAG=0 builds) */
+        fm_card_defer(FM_CARD_DIAG);
+        return;
+    }
     /* RAW crop sidecars (sidecar.c): after DIAG.TXT is safely on the card, name the pending shots and, once
      * no shot has been noted for the quiet window, write their XMPs (opening DCIM mid-burst hung in testing). */
     fm_sidecar_name_pending();
@@ -1374,7 +1395,9 @@ void fm_card_job(unsigned job)
     case FM_CARD_RATIO:    fm_ratio_save(); break;
     case FM_CARD_LUT:      fm_lut_select_pending(); break;
     case FM_CARD_DIAG:
+#if FM_DIAG
         write_file("DIAG.TXT", diag_text, diag_length);
+#endif
         fm_sidecar_name_pending();
         if (fm_sidecars_idle())
             fm_sidecars_flush();
@@ -1434,12 +1457,14 @@ void fm_setup_category_apply(unsigned setting, unsigned row)
     }
     if (i == FM_ITEM_LUT)
         fm_lut_select(row);                   /* read the table now, not at the first shot */
+#if FM_DIAG
     static char lut_text[640];
     if (fm_card_skip(FM_CARD_LUTTIME))
         return;
     unsigned n = fm_lut_report(lut_text, sizeof lut_text);   /* LUT timing of the shots since the last change */
     if (n)
-        write_file("LUTTIME.TXT", lut_text, n);
+        write_file("LUTTIME.TXT", lut_text, n);   /* diagnostic timing log -- release builds stay clean */
+#endif
 }
 
 uint32_t fm_setup_category_value(unsigned setting)
