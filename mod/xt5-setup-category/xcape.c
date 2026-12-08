@@ -698,6 +698,46 @@ void fm_camfont_capture(void);   /* menu.c */
 #define UI_MODE    ((const volatile uint32_t *)0x025f4f18u)
 enum { UI_REC = 3 };
 #define UI_PENDING ((const volatile uint32_t *)0x025f4f24u)
+/* Close settle (camera run 2026-12-07, HANG.BIN): MODS opened 14 s after a save (pending 0, allowed), the dial
+ * was pushed again 1 s later, our forced BACK went in while the stock MENU change was still settling, and the
+ * screen change stuck (pending 15, target 21) with every key dead. So a close waits until no stock request is
+ * pending and XC_SETTLE_MS have passed since the open, and sends BACK only if the stock menu is really up;
+ * a reopen waits XC_SETTLE_MS after a close. A refused push is consumed and does nothing. */
+static void stock_op(volatile uint32_t *ev, unsigned code, unsigned op);
+extern const volatile unsigned char menu_cursor[];
+extern uint64_t fm_clock_hz;                  /* datestamp.c: timer rate; 0 until measured */
+enum { XC_SETTLE_MS = 1500, CURSOR_ACTIVE_OFF = 0x1ab8 };
+static uint64_t xc_opened_at, xc_closed_at;   /* cntvct at our last forced MENU / BACK; 0 = never */
+static uint64_t xc_ticks(void)
+{
+    uint64_t t;
+    __asm__ volatile("isb; mrs %0, cntvct_el0" : "=r"(t));
+    return t;
+}
+static bool xc_settled(uint64_t since)
+{
+    uint64_t hz = fm_clock_hz ? fm_clock_hz : 10000000u;
+    return !since || xc_ticks() - since >= hz / 1000u * XC_SETTLE_MS;
+}
+/* 0 = the menu may close now; else why not (traced as XC_REFUSED a = 0x100 | why). Emulator: always 0. */
+static unsigned xc_close_block(void)
+{
+    if (!fm_xc_live)
+        return 0;
+    return (*UI_PENDING ? 2u : 0u) | (xc_settled(xc_opened_at) ? 0u : 4u);
+}
+/* Close MODS from the dial or BACK: BACK to stock only when its menu is up (else nothing to back out of). */
+static void xc_close_now(volatile uint32_t *ev)
+{
+    bool stock_menu = !fm_xc_live || *(const volatile uint32_t *)(menu_cursor + CURSOR_ACTIVE_OFF);
+    fm_xcape_close();
+    fm_keep_awake();
+    if (stock_menu) {
+        stock_op(ev, 0x9, 30);                /* BACK: close the stock menu screen too */
+        xc_closed_at = fm_xc_live ? xc_ticks() : 0;
+    }
+    ev[0] = 0;
+}
 static void stock_op(volatile uint32_t *ev, unsigned code, unsigned op)
 {
     if (!fm_xc_live)
@@ -733,7 +773,8 @@ void fm_input_hook(void)
              * the quiet window after) or has a UI request pending: that left the camera locked (above). The
              * push is consumed and does nothing; the next one after the save opens the menu. */
             unsigned pending = *UI_PENDING;
-            unsigned why = (fm_card_busy() ? 1u : 0u) | (pending ? 2u : 0u);
+            unsigned why = (fm_card_busy() ? 1u : 0u) | (pending ? 2u : 0u) |
+                           (fm_xc_live && !xc_settled(xc_closed_at) ? 4u : 0u);   /* our last BACK settling */
             fm_trace(FM_EV_UI_STATE, pending, *UI_MODE);
             if (why) {
                 fm_trace(FM_EV_XC_REFUSED, why, pending);
@@ -744,6 +785,7 @@ void fm_input_hook(void)
             fm_keep_awake();
             fm_camfont_capture();             /* menu.c: camera font, once */
             stock_op(ev, 0x1, 23);            /* MENU: open the menu screen we paint over */
+            xc_opened_at = fm_xc_live ? xc_ticks() : 0;
             ev[0] = 0;
         }
         return;                               /* MENU and all else fall through to stock */
@@ -753,10 +795,13 @@ void fm_input_hook(void)
     switch (code) {
     case XC_OPEN_CODE:                        /* dial push while open: close */
         if (phase == 0) {
-            fm_xcape_close();
-            fm_keep_awake();
-            stock_op(ev, 0x9, 30);            /* BACK: close the stock menu screen too */
-            ev[0] = 0;
+            unsigned why = xc_close_block();
+            if (why) {                        /* too soon after the open, or a stock change pending: wait */
+                fm_trace(FM_EV_XC_REFUSED, 0x100u | why, *UI_PENDING);
+                ev[0] = 0;
+                return;
+            }
+            xc_close_now(ev);
             return;
         }
         handled = 0; break;
@@ -770,9 +815,19 @@ void fm_input_hook(void)
     case 0x2c:           fm_xcape_input(XCK_Q); break;         /* Q: "All effects off?" (code from Xcape V1, camera-tested) */
     case 0x45:           fm_xcape_input(XCK_TABPREV); break;   /* front dial L */
     case 0x46:           fm_xcape_input(XCK_TABNEXT); break;   /* front dial R */
-    case 0x9:            fm_xcape_input(XCK_BACK);              /* BACK: close list, or close the menu */
-                         if (!fm_xcape_on) handled = 0;        /* closed: pass BACK so the stock menu closes too */
+    case 0x9: {          /* BACK: close a list/editor, or close the menu (same settle rule as the dial) */
+                         unsigned why = xc_close_block();
+                         if (why) {
+                             fm_trace(FM_EV_XC_REFUSED, 0x200u | why, *UI_PENDING);
+                             break;                            /* consumed: nothing happens */
+                         }
+                         fm_xcape_input(XCK_BACK);
+                         if (!fm_xcape_on) {                   /* closed: pass BACK so the stock menu closes too */
+                             handled = 0;
+                             xc_closed_at = fm_xc_live ? xc_ticks() : 0;
+                         }
                          break;
+                         }
     case 0x7: case 0x5f: fm_xcape_close(); handled = 0; break; /* half-shutter / Record: back to live view */
     default: handled = 0; break;
     }
