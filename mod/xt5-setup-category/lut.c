@@ -148,7 +148,7 @@ void fm_lut_select_pending(void)
 
 /* ---- slot names for the MODS menu ----------------------------------------------------------------------
  * The converters store the .cube's name in the 32-byte title of the header. The menu shows "1: Name"; only
- * the 48-byte headers are read (not the 300 KB tables), once per power-on and again when the LUT list is
+ * the 48-byte headers are read (not the 39 KB node tables), once per power-on and again when the LUT list is
  * opened, from the menu (input) task. Names keep the characters the menu font has; '_' becomes a space. */
 enum { NAME_MAX = 32 };
 enum { NAME_UNREAD, NAME_MISSING, NAME_UNTITLED, NAME_OK };
