@@ -26,11 +26,14 @@ extern volatile uint32_t fm_xc_live;     /* xcape.c: 0 in the emulator */
 extern uint64_t fm_clock_hz;          /* datestamp.c */
 
 volatile uint32_t fm_smp_off, fm_smp_emulate;
+volatile uint64_t fm_smp_emu_rows;
 
 enum {
     WORKERS = 3,
     STACK_BYTES = 8192,
+    LANE_ROWS = 3,
     FM_SMP_WAIT_MS = 500,
+    SPIN_US = 2000,                                      /* spin this long for a worker before sleeping ticks */
     /* setup status (SMP_SETUP a): 0 on */
     SS_ON = 0, SS_EMULATOR, SS_SWITCHED_OFF, SS_NOT_EL1, SS_NOT_CORE0, SS_ENTRY, SS_NOT_THREAD, SS_HEAP,
     SS_HEAP_ATTR, SS_NO_WORKERS,
@@ -62,7 +65,8 @@ static const struct { uintptr_t at; uint32_t first, second; } entries[] = {
 static uint8_t tcb[WORKERS][0x160] __attribute__((aligned(64)));
 static uint8_t wake_sem[WORKERS][0x40] __attribute__((aligned(64)));
 static uint8_t done_sem[WORKERS][0x40] __attribute__((aligned(64)));
-static uint8_t *lane_row[FM_SMP_LANES];                 /* 1..3: heap rows */
+static uint8_t *lane_row[FM_SMP_LANES];                 /* 1..3: heap rows (rows_per_lane of them) */
+static uint32_t rows_per_lane;
 static volatile uint32_t w_state[WORKERS];               /* 0 idle, 1 pinged, 2 working, 3 done */
 static uint32_t live_mask, late_mask;                    /* bit i: worker i (core i + 1) usable / overdue */
 static int pool_state;                                   /* 0 untried, 1 on, -1 off until power-off */
@@ -147,11 +151,16 @@ static int setup(void)
     }
     if ((at_par((uintptr_t)SYS_STATE, 0) & 1) || SYS_STATE[0] != 0)
         return SS_NOT_THREAD;
-    /* one heap block: per worker a stack, then a row buffer */
-    enum { PER = STACK_BYTES + FM_SCRATCH_ROW };
-    uint8_t *block = MALLOC((uint64_t)PER * WORKERS + 64);
+    /* one heap block: per worker a stack, then its row buffers (3, or 1 if the heap is short) */
+    rows_per_lane = LANE_ROWS;
+    uint8_t *block = MALLOC((uint64_t)(STACK_BYTES + LANE_ROWS * FM_SCRATCH_ROW) * WORKERS + 64);
+    if (!block) {
+        rows_per_lane = 1;
+        block = MALLOC((uint64_t)(STACK_BYTES + FM_SCRATCH_ROW) * WORKERS + 64);
+    }
     if (!block)
         return SS_HEAP;
+    uintptr_t PER = STACK_BYTES + (uintptr_t)rows_per_lane * FM_SCRATCH_ROW;
     block = (uint8_t *)(((uintptr_t)block + 63) & ~(uintptr_t)63);
     for (uintptr_t p = (uintptr_t)block & ~(uintptr_t)4095; p < (uintptr_t)block + PER * WORKERS; p += 4096) {
         uint64_t par = at_par(p, 1);
@@ -163,7 +172,7 @@ static int setup(void)
         uint32_t core = i + 1;
         if (SYS_STATE[core] == 0xf0f0f0f0u)
             continue;
-        uint8_t *stack = block + (uintptr_t)PER * i;
+        uint8_t *stack = block + PER * i;
         lane_row[core] = stack + STACK_BYTES;
         w_state[i] = 0;
         if (SEM_CREATE(wake_sem[i], names[i], 0) || SEM_CREATE(done_sem[i], names[i], 0))
@@ -177,11 +186,49 @@ static int setup(void)
     return live_mask ? SS_ON : SS_NO_WORKERS;
 }
 
-void *fm_smp_lane_row(uint32_t lane)
+void *fm_smp_lane_buf(uint32_t lane, uint32_t k)
 {
-    if (lane && fm_smp_emulate && lane < FM_SCRATCH_ROWS)
-        return fm_scratch[lane];
-    return lane && lane < FM_SMP_LANES && lane_row[lane] ? (void *)lane_row[lane] : (void *)fm_scratch[0];
+    if (k >= LANE_ROWS)
+        k = 0;
+    if (lane && fm_smp_emulate && !fm_xc_live && fm_smp_emu_rows && lane < 3)
+        return (void *)(uintptr_t)(fm_smp_emu_rows + (uint64_t)(lane * LANE_ROWS + k) * FM_SCRATCH_ROW);
+    if (lane && lane < FM_SMP_LANES && lane_row[lane] && k < rows_per_lane)
+        return lane_row[lane] + (uintptr_t)k * FM_SCRATCH_ROW;
+    return fm_scratch[k < FM_SCRATCH_ROWS ? k : 0];
+}
+
+static void pool_try(void)
+{
+    if (pool_state == 0) {
+        int why = setup();
+        pool_state = why == SS_ON ? 1 : -1;
+        fm_smp_status = (uint32_t)why;
+        fm_trace(FM_EV_SMP_SETUP, (uint32_t)why, live_mask | rows_per_lane << 8);
+    }
+}
+
+uint32_t fm_smp_lane_rows(void)
+{
+    if (fm_smp_emulate && !fm_xc_live)
+        return fm_smp_emu_rows ? LANE_ROWS : 1;
+    pool_try();
+    return pool_state == 1 ? rows_per_lane : LANE_ROWS;
+}
+
+static int quiet;
+static uint32_t quiet_chunks[FM_SMP_LANES];
+
+void fm_smp_quiet(int on)
+{
+    if (on) {
+        quiet = 1;
+        for (uint32_t l = 0; l < FM_SMP_LANES; ++l)
+            quiet_chunks[l] = 0;
+        return;
+    }
+    if (quiet && (quiet_chunks[1] | quiet_chunks[2] | quiet_chunks[3]))
+        fm_trace(FM_EV_SMP, quiet_chunks[0] | quiet_chunks[1] << 16, quiet_chunks[2] | quiet_chunks[3] << 16);
+    quiet = 0;
 }
 
 /* Emulator: three lanes on one thread, chunks from the last to the first, so a pass that depends on row
@@ -205,12 +252,7 @@ void fm_smp_parallel_for(uint32_t total, uint32_t chunk, fm_smp_fn fn, void *arg
         emulate(total, chunk, fn, arg);
         return;
     }
-    if (pool_state == 0) {
-        int why = setup();
-        pool_state = why == SS_ON ? 1 : -1;
-        fm_smp_status = (uint32_t)why;
-        fm_trace(FM_EV_SMP_SETUP, (uint32_t)why, live_mask);
-    }
+    pool_try();
     /* an overdue worker that has since finished joins again */
     for (uint32_t i = 0; i < WORKERS; ++i)
         if ((late_mask & (1u << i)) && w_state[i] == 3) {
@@ -246,7 +288,8 @@ void fm_smp_parallel_for(uint32_t total, uint32_t chunk, fm_smp_fn fn, void *arg
             __atomic_store_n(&w_state[i], 0, __ATOMIC_RELEASE);
     }
     lane_chunks[0] = run_chunks(0, pass, fn, arg, total, chunk);
-    uint64_t hz = fm_clock_hz ? fm_clock_hz : 10000000u, limit = ticks() + hz / 1000u * FM_SMP_WAIT_MS;
+    uint64_t hz = fm_clock_hz ? fm_clock_hz : 10000000u, now = ticks();
+    uint64_t spin_end = now + hz / 1000000u * SPIN_US, limit = now + hz / 1000u * FM_SMP_WAIT_MS;
     uint32_t late = 0;
     for (uint32_t i = 0; i < WORKERS; ++i) {
         if (!(pinged & (1u << i)))
@@ -267,12 +310,17 @@ void fm_smp_parallel_for(uint32_t total, uint32_t chunk, fm_smp_fn fn, void *arg
                 ++fm_smp_late;
                 break;
             }
-            SEM_GET(done_sem[i], 1);                      /* sleep a tick, or wake when it is done */
+            if (ticks() > spin_end)                       /* a worker mid-chunk is usually done in microseconds */
+                SEM_GET(done_sem[i], 1);                  /* sleep a tick, or wake when it is done */
         }
     }
     __asm__ volatile("dsb ish" ::: "memory");
     ++fm_smp_passes;
-    fm_trace(FM_EV_SMP, lane_chunks[0] | lane_chunks[1] << 16, lane_chunks[2] | lane_chunks[3] << 16);
+    if (quiet)
+        for (uint32_t l = 0; l < FM_SMP_LANES; ++l)
+            quiet_chunks[l] += lane_chunks[l];
+    else
+        fm_trace(FM_EV_SMP, lane_chunks[0] | lane_chunks[1] << 16, lane_chunks[2] | lane_chunks[3] << 16);
     if (late)
         fm_trace(FM_EV_SMP_LATE, late, pass);
 }

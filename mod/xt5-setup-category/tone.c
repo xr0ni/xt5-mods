@@ -10,6 +10,7 @@
 #include <stdint.h>
 #include "leaks.h"
 #include "scratch.h"
+#include "smp_pool.h"
 #include "x70_tone_fx.h"
 #include "grain.h"
 
@@ -125,6 +126,33 @@ void fm_tone_apply(const void *descriptor)
  * same seed (fm_grain_begin) and the same x70_tone_rows call on the same bytes, in the same order (grain
  * first, then tone on grain's output). Returns 1 if it ran the merged pass; 0 if either effect is off or
  * the geometry is unexpected (caller then falls back to the separate passes). MATTE stays its own pass. */
+/* One merged pass, static so a worker that finishes late still reads valid memory. Rows are independent:
+ * grain keys on (x, y) and the seed, tone on the picture row; the tables are read-only during the pass. */
+static struct merge_pass {
+    unsigned char *data;
+    uint32_t stride, bytes, pic_top, pic_height, pic_left_b, pic_bytes;
+    struct fm_grain_cfg g;
+} merge_pass;
+
+static void merge_rows(uint32_t lane, uint32_t first, uint32_t count, void *arg)
+{
+    const struct merge_pass *m = arg;
+    unsigned char *data = m->data, *buf = fm_smp_lane_row(lane);
+    uint32_t stride = m->stride, bytes = m->bytes, pic_top = m->pic_top, pic_height = m->pic_height;
+    uint32_t pic_left_b = m->pic_left_b, pic_bytes = m->pic_bytes, whole = bytes / 8;
+    struct fm_grain_cfg g = m->g;
+    for (uint32_t y = first; y < first + count; ++y) {
+        unsigned char *line = data + (uintptr_t)y * stride;
+        fm_scratch_cache(line, bytes, 1);          /* invalidate before the uncached read */
+        fm_plane_read(buf, line, whole * 8);
+        fm_grain_row(buf, bytes, y, &g);           /* grain the whole row, same math as fm_grain_apply */
+        if (y >= pic_top && y < pic_top + pic_height)
+            x70_tone_rows(&tables, buf + pic_left_b, pic_bytes / 4, 1, 0, y - pic_top);  /* tone the picture */
+        fm_plane_write(line, buf, whole * 8);
+        fm_scratch_cache(line, bytes, 0);          /* clean after the write */
+    }
+}
+
 int fm_grain_tone_merged(const void *frame_desc, const void *picture_desc)
 {
     struct fm_grain_cfg g;
@@ -159,18 +187,9 @@ int fm_grain_tone_merged(const void *frame_desc, const void *picture_desc)
         return 0;                                  /* tone off: not a merge case */
 
     uint64_t t0 = ticks();
-    unsigned char *buf = (unsigned char *)fm_scratch[0];
-    unsigned whole = bytes / 8;
-    for (unsigned y = 0; y < height; ++y) {
-        unsigned char *line = data + (uintptr_t)y * stride;
-        fm_scratch_cache(line, bytes, 1);          /* invalidate before the uncached read */
-        fm_plane_read(buf, line, whole * 8);
-        fm_grain_row(buf, bytes, y, &g);           /* grain the whole row, same math as fm_grain_apply */
-        if (y >= pic_top && y < pic_top + pic_height)
-            x70_tone_rows(&tables, buf + pic_left_b, pic_bytes / 4, 1, 0, y - pic_top);  /* tone the picture */
-        fm_plane_write(line, buf, whole * 8);
-        fm_scratch_cache(line, bytes, 0);          /* clean after the write */
-    }
+    fm_grain_row((unsigned char *)fm_scratch[0], 0, 0, &g);   /* builds the shared grain table before any lane */
+    merge_pass = (struct merge_pass){data, stride, bytes, pic_top, pic_height, pic_left_b, pic_bytes, g};
+    fm_smp_parallel_for(height, 16, merge_rows, &merge_pass);   /* smp_pool.c: rows across the cores */
     fm_merge_ticks = (uint32_t)(ticks() - t0);
     ++fm_merge_runs;
     ++fm_grain_runs, ++fm_tone_runs;               /* both effects ran (one pass) */

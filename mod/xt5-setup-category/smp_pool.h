@@ -16,9 +16,20 @@ enum { FM_SMP_LANES = 4 };
 
 void fm_smp_parallel_for(uint32_t total, uint32_t chunk, fm_smp_fn fn, void *arg);
 
-/* Lane `lane`'s cached row buffer, FM_SCRATCH_ROW bytes: fm_scratch[0] for lane 0 (the still task). */
-void *fm_smp_lane_row(uint32_t lane);
+/* Lane `lane`'s cached row buffer k (FM_SCRATCH_ROW bytes, k < fm_smp_lane_rows()): fm_scratch[k] for
+ * lane 0 (the still task). fm_smp_lane_row(lane) is buffer 0. */
+void *fm_smp_lane_buf(uint32_t lane, uint32_t k);
+static inline void *fm_smp_lane_row(uint32_t lane) { return fm_smp_lane_buf(lane, 0); }
+
+/* Row buffers every lane has (sets the pool up on first use): 3 or 1 with the pool on, 3 when it is off
+ * (one lane: fm_scratch). A pass needing more buffers than this runs on one lane. */
+uint32_t fm_smp_lane_rows(void);
+
+/* Many small passes in a row (matte bands): quiet(1) stops the per-pass SMP trace, quiet(0) logs their
+ * chunks summed as one SMP event. */
+void fm_smp_quiet(int on);
 
 extern volatile uint32_t fm_smp_off;      /* menu.c: FUJIMOD\NOSMP.TXT */
 extern volatile uint32_t fm_smp_emulate;  /* emulator only: lanes 0-2 in a scrambled chunk order, one thread */
+extern volatile uint64_t fm_smp_emu_rows; /* emulator only: 9 rows (lane * 3 + k) for lanes 0-2 */
 #endif

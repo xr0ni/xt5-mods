@@ -315,6 +315,12 @@ def ports_pixels_check(uc, call, sym, items, apply):
             call(apply, setting(name), values.get(name.replace(' ', '_'), 0))
 
     plane, desc = 0x70000000, 0x61A00800
+    if 'fm_smp_emu_rows' in sym:                  # row buffers for emulated lanes 1-2 (smp_pool.c)
+        try:
+            uc.mem_map(0x73000000, 0x40000)
+        except UcError:
+            pass
+        uc.mem_write(sym['fm_smp_emu_rows'][0], struct.pack('<Q', 0x73000000))
     uc.mem_write(0x2D1D914, struct.pack('<II', 0x52800CC0, RET))
     uc.ctl_remove_cache(0x2D1D914, 0x2D1D91C)
 
@@ -496,16 +502,33 @@ def ports_pixels_check(uc, call, sym, items, apply):
     # (2) cropped picture (DIGITAL CROP): pic_left/top != 0, tone on a sub-rectangle
     assert run(s1, w, h, pitch, False, False, 40_000_000, DIGITAL_CROP=2) == \
            run(s1, w, h, pitch, True, False, 40_000_000, DIGITAL_CROP=2), 'merge != sequential (cropped picture)'
+    # (2b) the merged pass split into lanes (smp_pool.c emulation: 3 lanes, own buffers, chunks last to first)
+    emu = sym['fm_smp_emulate'][0]
+    uc.mem_write(emu, struct.pack('<I', 1))
+    lanes_whole = run(s1, w, h, pitch, True, False, 40_000_000)
+    lanes_crop = run(s1, w, h, pitch, True, False, 40_000_000, DIGITAL_CROP=2)
+    uc.mem_write(emu, bytes(4))
+    assert lanes_whole == run(s1, w, h, pitch, False, False, 40_000_000), 'merge in lanes != sequential (whole frame)'
+    assert lanes_crop == run(s1, w, h, pitch, False, False, 40_000_000, DIGITAL_CROP=2), \
+        'merge in lanes != sequential (cropped picture)'
     # (3) a full S plane with DIGITAL CROP + MATTE: matte runs as its own pass on the merged output
     w, h, pitch = 3888, 2592, 7808
     s3 = make_plane(w, h, pitch)
     assert run(s3, w, h, pitch, False, True, 4_000_000_000, DIGITAL_CROP=2, MATTE=2) == \
            run(s3, w, h, pitch, True, True, 4_000_000_000, DIGITAL_CROP=2, MATTE=2), \
         'merge+matte != sequential grain+tone+matte'
+    # (3b) the same with every pass split into lanes: matte in its order-safe bands, chunks last to first
+    uc.mem_write(emu, struct.pack('<I', 1))
+    lanes3 = run(s3, w, h, pitch, True, True, 4_000_000_000, DIGITAL_CROP=2, MATTE=2)
+    lanes3b = run(s3, w, h, pitch, True, True, 4_000_000_000, MATTE=6)
+    uc.mem_write(emu, bytes(4))
+    assert lanes3 == run(s3, w, h, pitch, True, True, 4_000_000_000, DIGITAL_CROP=2, MATTE=2), \
+        'merge+matte in lanes != one lane (DIGITAL CROP + WHITE MEDIUM)'
+    assert lanes3b == run(s3, w, h, pitch, True, True, 4_000_000_000, MATTE=6), 'matte in lanes != one lane (BLACK THICK)'
     uc.mem_write(seed_sym, bytes(4))               # back to the per-shot timer seed
     set_rows()
     print('ports merge ok: single-pass grain+tone BYTE-IDENTICAL to sequential grain-then-tone '
-          '(whole-frame + cropped picture; MATTE as its own pass on the merged output)')
+          '(whole-frame + cropped picture, also split into 3 lanes in reverse chunk order, MATTE in lanes too; MATTE as its own pass on the merged output)')
 
     if 'fm_lut_apply' in sym:
         lut_check(uc, call, sym, apply, setting, desc, plane)

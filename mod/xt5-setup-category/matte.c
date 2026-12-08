@@ -21,6 +21,7 @@
 #include "fm_color.h"
 #include "leaks.h"
 #include "scratch.h"
+#include "smp_pool.h"
 #include "xpan.h"
 
 uint32_t fm_item_value(unsigned item);
@@ -92,6 +93,69 @@ static void compose(uint32_t *out, const uint32_t *a, const uint32_t *b, uint32_
     }
 }
 
+/* One matte pass, static so a worker that finishes late still reads valid memory. Step k is output row j(k):
+ * J..end, then J-1..0 (above). */
+static struct matte_pass {
+    uintptr_t base;
+    uint32_t pitch, pic_top, ph_top, pic_height, ph_height, split, dy;
+    uintptr_t pic_x, win_x;
+    uint32_t pic_words, win_words, photo_off, pic_width, win_width, ph_width, color;
+    uint64_t vstep;
+    int64_t y0;
+    uint32_t k0;                                  /* the band's first step */
+} matte_pass;
+
+/* ya(j), the picture row output row j starts from, and its fraction fy (1/256) */
+static inline uint32_t source_row(const struct matte_pass *m, uint32_t j, uint32_t *fy)
+{
+    int64_t ys = m->y0 + (int64_t)(j * m->vstep);
+    if (ys < 0)
+        ys = 0;
+    if (fy)
+        *fy = (uint32_t)(ys >> 8) & 255;
+    return (uint32_t)(ys >> 16);
+}
+
+/* Steps k0 + first .. k0 + first + count - 1 on lane `lane` (its three row buffers).
+ *
+ * Why a band of steps can run in any order: in phase 1 (j >= J) step j writes row dy + j and reads rows
+ * ya(j), ya(j) + 1, with d(j) = ya(j) - (dy + j) >= 0 and never decreasing. Another step j' of the band
+ * writes a row that step j reads only if j' - j is d(j) or d(j) + 1, so a band of n <= max(1, d) steps from
+ * its first j never does. In phase 2 (j < J) e(j) = dy + j - ya(j) >= 1 never increases with j, and a
+ * conflict needs j - j' to be e(j) or e(j) - 1 (j > j'): a band of n <= max(1, e - 1) steps from its first
+ * (largest) j has none. Rows written by earlier bands are never read again (the single-pass argument). */
+static void matte_steps(uint32_t lane, uint32_t first, uint32_t count, void *arg)
+{
+    const struct matte_pass mp = *(const struct matte_pass *)arg, *m = &mp;
+    uint32_t *buf[2] = {fm_smp_lane_buf(lane, 0), fm_smp_lane_buf(lane, 1)}, *out = fm_smp_lane_buf(lane, 2);
+    uint32_t tag[2] = {~0u, ~0u};
+    for (uint32_t s = first; s < first + count; ++s) {
+        uint32_t k = m->k0 + s;
+        uint32_t j = k < m->ph_height - m->split ? m->split + k : m->ph_height - 1 - k;
+        uint32_t fy, ya = source_row(m, j, &fy);
+        uint32_t yb = ya + 1 < m->pic_height ? ya + 1 : ya;
+        /* the two source rows, reusing whichever is already cached (the neighbour row of the last step) */
+        int ia = tag[0] == ya ? 0 : tag[1] == ya ? 1 : -1;
+        int ib = tag[0] == yb ? 0 : tag[1] == yb ? 1 : -1;
+        if (ia < 0) {
+            ia = ib == 0 ? 1 : 0;                       /* not the buffer holding yb */
+            load(buf[ia], m->base + (uintptr_t)(m->pic_top + ya) * m->pitch + m->pic_x, m->pic_words);
+            tag[ia] = ya;
+        }
+        if (ib < 0) {
+            ib = ia ^ 1;
+            load(buf[ib], m->base + (uintptr_t)(m->pic_top + yb) * m->pitch + m->pic_x, m->pic_words);
+            tag[ib] = yb;
+        }
+        compose(out, buf[ia], buf[ib], fy, m->pic_width, m->win_width, m->photo_off, m->ph_width, m->color);
+        store(m->base + (uintptr_t)(m->ph_top + j) * m->pitch + m->win_x, out, m->win_words);
+        uint32_t dest = m->dy + j;                     /* a cached copy of a row just overwritten is stale */
+        for (unsigned t = 0; t < 2; ++t)
+            if (tag[t] == dest)
+                tag[t] = ~0u;
+    }
+}
+
 void fm_matte_apply(const void *plane)
 {
     if (!fm_xpan_plane_ok(plane))
@@ -111,50 +175,48 @@ void fm_matte_apply(const void *plane)
     uintptr_t base = (uintptr_t)(d[D_ADDR_LO] | (uint64_t)d[D_ADDR_HI] << 32);
     uint32_t color = (g.matte - 1) / 3 ? FM_COLOR_RGB_TO_YUYV601_WORD(0, 0, 0)
                                        : FM_COLOR_RGB_TO_YUYV601_WORD(255, 255, 255);
-    uint32_t *buf[2] = {(uint32_t *)fm_scratch[0], (uint32_t *)fm_scratch[1]}, *out = (uint32_t *)fm_scratch[2];
-    uint32_t tag[2] = {~0u, ~0u};
+    uint32_t *out = (uint32_t *)fm_scratch[2];
     uintptr_t pic_x = (uintptr_t)pic.left * 2, win_x = (uintptr_t)win.left * 2;
     uint32_t pic_words = pic.width / 2, win_words = win.width / 2, photo_off = ph.left - win.left;
     uint32_t dy = ph.top - pic.top;
     uint64_t vstep = ((uint64_t)pic.height << 16) / ph.height;
     int64_t y0 = (int64_t)(vstep >> 1) - 32768;
+    struct matte_pass *m = &matte_pass;
+    *m = (struct matte_pass){base, pitch, pic.top, ph.top, pic.height, ph.height, 0, dy, pic_x, win_x, pic_words,
+                             win_words, photo_off, pic.width, win.width, ph.width, color, vstep, y0, 0};
     /* the first j with ya(j) >= dy + j (ph.height if none) */
     uint32_t split = ph.height;
-    for (uint32_t j = 0; j < ph.height; ++j) {
-        int64_t ys = y0 + (int64_t)(j * vstep);
-        if ((uint32_t)((ys < 0 ? 0 : ys) >> 16) >= dy + j) {
+    for (uint32_t j = 0; j < ph.height; ++j)
+        if (source_row(m, j, 0) >= dy + j) {
             split = j;
             break;
         }
-    }
-    for (uint32_t k = 0; k < ph.height; ++k) {
-        uint32_t j = k < ph.height - split ? split + k : ph.height - 1 - k;   /* J..end, then J-1..0 */
-        int64_t ys = y0 + (int64_t)(j * vstep);
-        if (ys < 0) ys = 0;
-        uint32_t ya = (uint32_t)(ys >> 16), fy = (uint32_t)(ys >> 8) & 255;
-        uint32_t yb = ya + 1 < pic.height ? ya + 1 : ya;
-        /* the two rows, reusing whichever is already cached (the neighbour row of the last step) */
-        /* the two source rows, reusing whichever is already cached (the neighbour row of the last step) */
-        int ia = tag[0] == ya ? 0 : tag[1] == ya ? 1 : -1;
-        int ib = tag[0] == yb ? 0 : tag[1] == yb ? 1 : -1;
-        if (ia < 0) {
-            ia = ib == 0 ? 1 : 0;                       /* not the buffer holding yb */
-            load(buf[ia], base + (uintptr_t)(pic.top + ya) * pitch + pic_x, pic_words);
-            tag[ia] = ya;
+    m->split = split;
+    /* Bands of steps that may run in any order, on any core (see above), one after another. */
+    uint32_t n1 = ph.height - split;
+    int lanes = fm_smp_lane_rows() >= 3;
+    fm_smp_quiet(1);
+    for (uint32_t k = 0; k < ph.height;) {
+        uint32_t end = k < n1 ? n1 : ph.height, n;
+        if (!lanes)
+            n = end - k;                                 /* one lane: the whole phase in order */
+        else if (k < n1) {
+            uint32_t j = split + k, d = source_row(m, j, 0) - (dy + j);
+            n = d ? d : 1;
+        } else {
+            uint32_t j = ph.height - 1 - k, e = dy + j - source_row(m, j, 0);
+            n = e > 2 ? e - 1 : 1;
         }
-        if (ib < 0) {
-            ib = ia ^ 1;
-            load(buf[ib], base + (uintptr_t)(pic.top + yb) * pitch + pic_x, pic_words);
-            tag[ib] = yb;
-        }
-        uint32_t *rows[2] = {buf[ia], buf[ib]};
-        compose(out, rows[0], rows[1], fy, pic.width, win.width, photo_off, ph.width, color);
-        store(base + (uintptr_t)(ph.top + j) * pitch + win_x, out, win_words);
-        uint32_t dest = dy + j;                        /* a cached copy of a row just overwritten is stale */
-        for (unsigned t = 0; t < 2; ++t)
-            if (tag[t] == dest)
-                tag[t] = ~0u;
+        if (n > end - k)
+            n = end - k;
+        m->k0 = k;
+        if (lanes)
+            fm_smp_parallel_for(n, 8, matte_steps, m);
+        else
+            matte_steps(0, 0, n, m);
+        k += n;
     }
+    fm_smp_quiet(0);
     /* the border rows above and below */
     for (uint32_t p = 0; p < win_words; ++p)
         out[p] = color;

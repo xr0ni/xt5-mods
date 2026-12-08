@@ -94,7 +94,8 @@ def describe(r):
     if e == 'SMP_SETUP':
         why = ['on', 'emulator', 'NOSMP.TXT', 'not EL1', 'not core 0', 'entry point changed', 'not a thread',
                'no heap', 'heap not cacheable', 'no workers']
-        return f"{why[a] if a < len(why) else a}, workers on cores {[i + 1 for i in range(3) if b >> i & 1]}"
+        return (f"{why[a] if a < len(why) else a}, workers on cores {[i + 1 for i in range(3) if b >> i & 1]}, "
+                f"{b >> 8} row buffers each")
     if e == 'SMP':
         return f"chunks per core {a & 0xffff} {a >> 16} {b & 0xffff} {b >> 16}"
     if e == 'SMP_LATE':
