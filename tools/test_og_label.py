@@ -5,7 +5,8 @@ transform, same size formula. Expected: 2252 B (0x8d0) shooting screen, 2236 B (
 """
 import struct, sys
 
-FF = r'C:\Users\Rayan\Desktop\fuji-xcape-stock\ffboot.bin'
+import sys as _sys
+FF = _sys.argv[1] if len(_sys.argv) > 1 else 'ffboot.bin'   # usage: test_og_label.py STOCK/ffboot.bin
 ICON_TABLE = 0x0058C930
 GVFF_HEAD = 0x100
 PATH_WORDS = 13

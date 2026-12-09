@@ -24,7 +24,7 @@ real ones from the X-T5 4.31 investigation.
 | Load map facts | **x70view** `firmware/x-t5/4.31/update-load-map.json` | see §8 — not in our repo |
 | Prior research | `research/xt5-431/`, x70view `research/` | read before disassembling |
 
-`Y:` is a `subst` to `C:\Users\Rayan\x70view`.
+`Y:` is a `subst` to a local x70view checkout.
 
 > **Do not rename or move an open `.i64`.** IDA manages loose `.id0/.id1/.nam` working files beside it; killing
 > them out from under an open database corrupts it. A `xt5-431.elf.i64.corrupt` (272 MB) sits there from
