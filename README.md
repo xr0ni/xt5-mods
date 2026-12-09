@@ -48,6 +48,7 @@ placeholder. The LUT Converter image is the app's own window render.</sub>
 | | Date Stamp | Retro LED date or time in orange, white or yellow |
 | | Grain | Film grain, weak/strong × small/large |
 | **TONE** | **LUT** | Grades every JPEG through a `.cube` look from `FUJIMOD/LUTS` (7 slots). See [docs/LUTS.md](docs/LUTS.md) |
+| **TONE** | **LUT FILM** | The same `.cube` looks inside the camera's own colour pipeline, as NOSTALGIC NEG: in live view and the JPEG at no time cost. See [docs/LUTS.md](docs/LUTS.md#lut-film-the-lut-as-a-film-simulation) |
 | | Vignette | Darkened corners |
 | | Highlight Roll-off | Softer, film-like highlight shoulder |
 | | Split Toning | Coloured shadows and highlights, with presets, plus **Party Flash** weak/strong: a faint green in the shadows, for direct flash |
@@ -95,6 +96,9 @@ Then pick it under **TONE → LUT** in the MODS menu, where each slot shows its 
 **Q** in the MODS menu turns every effect off in one go. A LUT adds about 0.5 s to an L JPEG. Details:
 [docs/LUTS.md](docs/LUTS.md).
 
+**TONE → LUT FILM** uses the same looks as a film simulation: pick a LUT FILM choice, then NOSTALGIC NEG.
+The converters also write the `FILM<n>.BIN` files it reads.
+
 ## How it works
 
 The camera can boot its main application from the SD card instead of flash. This replaces that
@@ -126,7 +130,7 @@ See [docs/BUILDING.md](docs/BUILDING.md). In short: clang/lld and Python, then
 
 MODS is built on **Fuji Xcape**, co-authored by Surgeon (EscapeTheShackles) and me (whoschandler). The
 loader, hooks, emulator and most of the still effects come from Xcape. MODS adds the reworked menu, the
-live-view badge, custom aspect ratios and LUTs.
+live-view badge, custom aspect ratios and LUTs. LUT FILM follows sawdsawd's X-T5 hardware 3D table research.
 
 Personal research project for firmware 4.31. The X-T5 is not officially modifiable; this is
 reverse-engineering research on hardware we own.

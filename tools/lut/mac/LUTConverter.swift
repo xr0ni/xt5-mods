@@ -2,7 +2,11 @@
 // (mod/xt5-setup-category/lut.c). The conversion is a line-by-line port of tools/lut/xlut.py (build_nodes
 // and pack), so the files are byte-identical to `python tools/lut/cube_to_xlut.py`.
 //
+// Each .cube also gives FILM<n>.BIN for the LUT FILM row (lutfilm.c), a port of tools/lut/film.py, and the
+// card gets FILM0.BIN (REC.709) once; byte-identical to `python tools/lut/film.py`.
+//
 // Command line (no window): LUTConverter --convert IN.cube OUT.BIN [--title NAME]
+//                           LUTConverter --film IN.cube OUT.BIN   (IN "-": plain REC.709)
 // README image: LUTConverter --snapshot OUT.png FOLDER a.cube b.cube ...
 import AppKit
 
@@ -174,6 +178,110 @@ func convert(_ url: URL, title override: String? = nil) throws -> (Data, String,
     return (pack(buildNodes(cube), title: title), title, cube.size)
 }
 
+// MARK: - .cube -> FILM (film.py)
+
+let FILM_GRID = 17, FILM_ARR = 18, FILM_TABLE_BYTES = 18 * 18 * 18 * 8, FILM_TABLE_AT = 256
+let CURVE_EXP: [UInt8] = [3, 3, 4, 5, 6, 6, 6, 7, 6, 6]
+let CURVE_POINTS: [UInt16] = [0, 2134, 2882, 3713, 4436, 4978, 5426, 6317, 6900, 7409, 8393, 9012, 9554, 10592, 11233,
+                              11788, 12329, 12752, 13120, 13486, 13795, 14073, 14624, 15050, 15422, 15607, 15778, 15937,
+                              16096, 16244, 16383]
+let FILM_K = 128.0, X_GREY = 0.16865316206377776, ADOBE_GAMMA = 563.0 / 256.0
+typealias M3 = [[Double]]
+let ADOBE_TO_XYZ: M3 = [[0.5767309, 0.1855540, 0.1881852], [0.2973769, 0.6273491, 0.0752741],
+                        [0.0270343, 0.0706872, 0.9911085]]
+let SRGB_TO_XYZ: M3 = [[0.4124564, 0.3575761, 0.1804375], [0.2126729, 0.7151522, 0.0721750],
+                       [0.0193339, 0.1191920, 0.9503041]]
+
+func inv3(_ m: M3) -> M3 {
+    let (a, b, c, d, e, f, g, h, i) = (m[0][0], m[0][1], m[0][2], m[1][0], m[1][1], m[1][2], m[2][0], m[2][1], m[2][2])
+    let det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g)
+    return [[(e * i - f * h) / det, (c * h - b * i) / det, (b * f - c * e) / det],
+            [(f * g - d * i) / det, (a * i - c * g) / det, (c * d - a * f) / det],
+            [(d * h - e * g) / det, (b * g - a * h) / det, (a * e - b * d) / det]]
+}
+
+func mul3(_ m: M3, _ n: M3) -> M3 {
+    var out: M3 = [[0, 0, 0], [0, 0, 0], [0, 0, 0]]
+    for r in 0..<3 {
+        for c in 0..<3 {
+            var s: Double = m[r][0] * n[0][c]
+            s += m[r][1] * n[1][c]
+            s += m[r][2] * n[2][c]
+            out[r][c] = s
+        }
+    }
+    return out
+}
+
+func apply3(_ m: M3, _ v: [Double]) -> [Double] {
+    var out = [0.0, 0.0, 0.0]
+    for r in 0..<3 {
+        var s: Double = m[r][0] * v[0]
+        s += m[r][1] * v[1]
+        s += m[r][2] * v[2]
+        out[r] = s
+    }
+    return out
+}
+
+let A2S = mul3(inv3(SRGB_TO_XYZ), ADOBE_TO_XYZ), S2A = inv3(A2S)
+
+func clamp01(_ v: Double) -> Double { min(max(v, 0.0), 1.0) }
+func filmDec(_ t: Double) -> Double { (pow(2.0, clamp01(t) * log2(1 + FILM_K)) - 1) / FILM_K }
+func oetf709(_ v: Double) -> Double { let v = clamp01(v); return v < 0.018 ? 4.5 * v : 1.099 * pow(v, 0.45) - 0.099 }
+func srgbDecode(_ v: Double) -> Double { let v = clamp01(v); return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+
+/// film.build_table: table 2 for plain Rec.709 (cube nil) or Rec.709 through the cube.
+func buildFilmTable(_ cube: Cube?) -> [UInt8] {
+    let k = (0..<FILM_GRID).map { filmDec(Double(min($0 * 256, 4095)) / 4095.0) }
+    let scale = 0.18 / X_GREY
+    var out = [UInt8](repeating: 0, count: FILM_TABLE_BYTES)
+    for b in 0..<FILM_GRID {
+        for g in 0..<FILM_GRID {
+            for r in 0..<FILM_GRID {
+                var y = apply3(A2S, [k[r], k[g], k[b]]).map { oetf709(max($0, 0.0) * scale) }
+                if let c = cube {
+                    let lo = [c.lo.0, c.lo.1, c.lo.2], hi = [c.hi.0, c.hi.1, c.hi.2]
+                    let src = y.map { clamp01($0) }
+                    let d = c.lookup(lo[0] + src[0] * (hi[0] - lo[0]), lo[1] + src[1] * (hi[1] - lo[1]),
+                                     lo[2] + src[2] * (hi[2] - lo[2]))
+                    let dst = [d.0, d.1, d.2]
+                    y = (0..<3).map { hi[$0] > lo[$0] ? (dst[$0] - lo[$0]) / (hi[$0] - lo[$0]) : 0.0 }
+                }
+                let a = apply3(S2A, y.map { srgbDecode($0) })
+                let at = ((b * FILM_ARR + g) * FILM_ARR + r) * 8
+                for ch in 0..<3 {
+                    let v = UInt16((pow(clamp01(a[ch]), 1 / ADOBE_GAMMA) * 4095 + 0.5).rounded(.down))
+                    out[at + 2 * ch] = UInt8(v & 0xff)
+                    out[at + 2 * ch + 1] = UInt8(v >> 8)
+                }
+            }
+        }
+    }
+    return out
+}
+
+/// film.pack: "XFLM", version, sum, table bytes; curves 27/28/29; padding; the table.
+func packFilm(_ table: [UInt8]) -> Data {
+    var body = [UInt8]()
+    func le<T: FixedWidthInteger>(_ v: T) { withUnsafeBytes(of: v.littleEndian) { body.append(contentsOf: $0) } }
+    for id in [UInt32(27), 28, 29] {
+        le(id)
+        body += CURVE_EXP
+        for p in CURVE_POINTS { le(p) }
+    }
+    body += [UInt8](repeating: 0, count: FILM_TABLE_AT - 16 - body.count)
+    body += table
+    var total: UInt32 = 0
+    for i in stride(from: 0, to: body.count, by: 4) {
+        total = total &+ (UInt32(body[i]) | UInt32(body[i + 1]) << 8 | UInt32(body[i + 2]) << 16 | UInt32(body[i + 3]) << 24)
+    }
+    var d = Data("XFLM".utf8)
+    for v in [UInt32(1), total, UInt32(FILM_TABLE_BYTES)] { withUnsafeBytes(of: v.littleEndian) { d.append(contentsOf: $0) } }
+    d.append(contentsOf: body)
+    return d
+}
+
 // MARK: - command line
 
 let args = CommandLine.arguments
@@ -183,6 +291,19 @@ if args.count >= 4 && args[1] == "--convert" {
         let (data, t, size) = try convert(URL(fileURLWithPath: args[2]), title: title)
         try data.write(to: URL(fileURLWithPath: args[3]))
         print("\(args[3]): \(data.count) bytes, '\(t)' (from a \(size)^3 cube)")
+        exit(0)
+    } catch {
+        FileHandle.standardError.write("\(error)\n".data(using: .utf8)!)
+        exit(1)
+    }
+}
+
+if args.count >= 4 && args[1] == "--film" {
+    do {
+        let cube = args[2] == "-" ? nil : try loadCube(URL(fileURLWithPath: args[2]))
+        let data = packFilm(buildFilmTable(cube))
+        try data.write(to: URL(fileURLWithPath: args[3]))
+        print("\(args[3]): \(data.count) bytes")
         exit(0)
     } catch {
         FileHandle.standardError.write("\(error)\n".data(using: .utf8)!)
@@ -394,13 +515,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 let data = pack(buildNodes(cube), title: name), title = name
                 try data.write(to: luts.appendingPathComponent("LUT\(first).BIN"))
+                try packFilm(buildFilmTable(cube)).write(to: luts.appendingPathComponent("FILM\(first).BIN"))
                 lines.append("LUT \(first)  ←  \(title)")
                 first += 1
             } catch {
                 lines.append("\(error)")
             }
         }
-        status.stringValue = lines.joined(separator: "\n") + "\nIn the MODS menu: TONE → LUT."
+        let base = luts.appendingPathComponent("FILM0.BIN")      // LUT FILM's REC.709 choice
+        if !FileManager.default.fileExists(atPath: base.path) {
+            try? packFilm(buildFilmTable(nil)).write(to: base)
+        }
+        status.stringValue = lines.joined(separator: "\n") + "\nIn the MODS menu: TONE → LUT, or LUT FILM (then NOSTALGIC NEG)."
         if first <= 7 { slot.selectItem(at: first - 1) }
     }
 }

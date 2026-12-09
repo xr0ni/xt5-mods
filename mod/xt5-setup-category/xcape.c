@@ -28,6 +28,7 @@ void fm_ratio_save(void);   /* menu.c: RATIO.TXT */
 void fm_items_all_off(void);   /* menu.c: every effect row Off, one save */
 void fm_lut_names_load(int force);         /* lut.c: slot names from the LUT file headers */
 const char *fm_lut_name(unsigned slot);
+void fm_lutfilm_poll(void);                 /* lutfilm.c */
 
 #define MODITEM_BASE 0xe02u
 
@@ -55,14 +56,14 @@ enum {
 
 /* ---- what the menu shows -------------------------------------------------------------------------------- */
 enum { I_LEAKS, I_HALO, I_BORDERS, I_STAMP, I_GRAIN, I_NR, I_JPEG, I_FRAMING, I_ASPECT, I_SURROUND,
-       I_DESQUEEZE, I_RECIPE, I_MATTE, I_VIGNETTE, I_ROLLOFF, I_SPLIT, I_DCROP, I_LUT };
-_Static_assert(SETUP_CATEGORY_ITEMS == 18, "items.c order: update the MODS menu tables");
+       I_DESQUEEZE, I_RECIPE, I_MATTE, I_VIGNETTE, I_ROLLOFF, I_SPLIT, I_DCROP, I_LUT, I_LUTFILM };
+_Static_assert(SETUP_CATEGORY_ITEMS == 19, "items.c order: update the MODS menu tables");
 
 enum { TAB_FILM, TAB_TONE, TAB_COMPOSE, TAB_IMAGE, TAB_RECIPE, TABS };
 struct tab { const char *name; uint8_t n; uint8_t item[ROWS_MAX]; };
 static const struct tab tabs[TABS] = {
     {"FILM LOOK", 5, {I_LEAKS, I_HALO, I_BORDERS, I_STAMP, I_GRAIN}},
-    {"TONE", 4, {I_LUT, I_VIGNETTE, I_ROLLOFF, I_SPLIT}},
+    {"TONE", 5, {I_LUT, I_LUTFILM, I_VIGNETTE, I_ROLLOFF, I_SPLIT}},
     {"COMPOSE", 6, {I_FRAMING, I_ASPECT, I_SURROUND, I_DCROP, I_MATTE, I_DESQUEEZE}},
     {"IMAGE", 2, {I_NR, I_JPEG}},
     {"RECIPE", 0, {0}},
@@ -72,7 +73,7 @@ static const struct tab tabs[TABS] = {
 static const char *const label[SETUP_CATEGORY_ITEMS] = {
     "LIGHT LEAKS", "HALATION", "FILM BORDERS", "DATE STAMP", "GRAIN", "HIGH ISO NR BELOW -4", "JPEG ULTRAFINE",
     "FRAMING GUIDELINE", "ASPECT RATIO", "SURROUND VIEW", "DESQUEEZE", "RECIPE", "MATTE", "VIGNETTE",
-    "HIGHLIGHT ROLLOFF", "SPLIT TONING", "DIGITAL CROP", "LUT",
+    "HIGHLIGHT ROLLOFF", "SPLIT TONING", "DIGITAL CROP", "LUT", "LUT FILM",
 };
 static const char *const help[SETUP_CATEGORY_ITEMS] = {
     "Light leaks along the frame edge", "Glow that bleeds from bright highlights",
@@ -82,6 +83,7 @@ static const char *const help[SETUP_CATEGORY_ITEMS] = {
     "Applies a film recipe's settings", "Picture inside an even border", "Darkens the corners",
     "Eases highlights into white", "Tints shadows and highlights apart", "Centred crop, saved at its own size",
     "A .cube look from FUJIMOD/LUTS on the card",
+    "Then pick NOSTALGIC NEG: the LUT is the film",
 };
 
 /* Values in Title Case, in each item's choice order (items.c). A count mismatch falls back to items.c. */
@@ -109,16 +111,21 @@ static const char *const v_split[] = {"Off", "Teal/Orange Weak", "Teal/Orange St
                                       "Party Flash Strong"};
 static const char *const v_dcrop[] = {"Off", "1.25x", "1.4x", "1.6x", "2.0x"};
 static const char *const v_lut[] = {"Off", "LUT 1", "LUT 2", "LUT 3", "LUT 4", "LUT 5", "LUT 6", "LUT 7"};
+static const char *const v_lutfilm[] = {"Off", "Rec.709", "LUT 1", "LUT 2", "LUT 3", "LUT 4", "LUT 5", "LUT 6",
+                                        "LUT 7"};
 #define V(a) {a, sizeof a / sizeof a[0]}
 static const struct { const char *const *v; unsigned n; } values[SETUP_CATEGORY_ITEMS] = {
     V(v_leaks), V(v_halo), V(v_borders), V(v_stamp), V(v_grain), V(v_nr), V(v_onoff), V(v_framing), V(v_aspect),
     V(v_surround), V(v_desq), {0, 0}, V(v_matte), V(v_vignette), V(v_rolloff), V(v_split), V(v_dcrop), V(v_lut),
+    V(v_lutfilm),
 };
 #undef V
 
 static const char *value_text(unsigned item, unsigned v)
 {
     static char buf[28];
+    if (item == I_LUTFILM && v > 1)                                    /* LUT FILM: LUT 1..7 named as LUT row */
+        item = I_LUT, --v;
     if (item == I_LUT && v) {                                          /* "1: TEAL-ORANGE", "LUT 4 (empty)" */
         static char lb[40];
         const char *nm = fm_lut_name(v);
@@ -377,7 +384,7 @@ static void draw_list(const struct fm_osd *o)
     if (pitch > LIST_PITCH)
         pitch = LIST_PITCH;
     int h = (int)n * pitch + 56, y0 = (FOOT_Y + TAB_H) / 2 - h / 2;
-    const int w = it == I_LUT ? 120 : 0;                            /* LUT names: a wider panel */
+    const int w = it == I_LUT || it == I_LUTFILM ? 120 : 0;                            /* LUT names: a wider panel */
     fill(o, 220 - w, y0, 740 + w, y0 + h, C_PANEL);
     fm_osd_frame(o, 220 - w, (unsigned)y0, 740 + w, (unsigned)(y0 + h), 2, C_HAIR);
     text(o, &fm_font_mich10, 248 - w, y0 + 18, label[it], C_BONE56);
@@ -651,7 +658,7 @@ void fm_xcape_input(unsigned key)
         } else if (cur_item() == I_ASPECT && fm_item_value(I_ASPECT) == FM_ASPECT_CUSTOM) {
             ratio_open();                                             /* already Custom: straight to the digits */
         } else {
-            if (cur_item() == I_LUT)
+            if (cur_item() == I_LUT || cur_item() == I_LUTFILM)
                 fm_lut_names_load(1);                                 /* fresh names for the list */
             fm_xc_sel = fm_item_value(cur_item()), fm_xc_edit = 1;
         }
@@ -737,6 +744,7 @@ void fm_input_hook(void)
     ++fm_trace_log.keys;
     fm_hang_key(code, phase);                 /* hangdump.c: save the camera state if it looks frozen */
     fm_card_flush();                          /* postponed settings/LUT card work, once the still is saved */
+    fm_lutfilm_poll();                        /* lutfilm.c: the LUT FILM row, and its words after the reload */
 
     if (!fm_xcape_on) {
         /* Only on the plain shooting screen. Playback, the camera MENU (still REC mode underneath: a push

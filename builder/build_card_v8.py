@@ -38,7 +38,7 @@ PAGE_ID, CATEGORY_ID, FIRST_SETTING = 191, 192, 0xE02
 CATEGORY_NODE = 0x1BC61F8          # SET UP section 192 (id 192, setting 10): the sub-category template
 CATEGORIES = 4
 FIRST_SLOT, SLOTS, MOD_MENU_SLOT, LABEL_CHARS = 0x141D, 13, 0x1425, 27
-MAX_ITEMS, MAX_CHOICES = 18, 9
+MAX_ITEMS, MAX_CHOICES = 19, 9
 ITEM, CHOICE = 24, 16
 # Node ordinals. Stock keeps node_by_ordinal[ordinal] = node at 0x1bb9288 (1,619 entries; APP_A),
 # and MENU reopened after a half-press exit resumes the saved position through it, with no lookup.
@@ -307,7 +307,9 @@ def main():
     table = struct.pack('<II', len(runtime), 0) + b''.join(struct.pack('<QII', w['address'], w['old'], w['new']) for w in runtime)
     assert WORDS + len(table) <= CARD_BSS[0] and stock[WORDS:WORDS + len(table)] == bytes(len(table))
 
-    assert len(items) <= len(ORDINALS), 'more items than leaf ordinals'
+    # Only items on a stock sub-category page get a leaf node (and an ordinal); the later ones (12 on) are on
+    # the MODS menu only.
+    assert all(first + count <= len(ORDINALS) for _, first, count, _ in cats), 'more page items than leaf ordinals'
     assert len(cats) == len(CATEGORY_ORDINALS) == CATEGORIES, 'category count'
     assert v2.u64(stock, NODE_BY_ORDINAL + 8 * 530) == v2.POWER_NODE      # the table is what we think
     assert struct.unpack_from('<i', stock, CATEGORY_NODE)[0] == CATEGORY_ID

@@ -252,7 +252,8 @@ def link_script(base, capacity, provided, objects, card_bss=None):
     defines __card_bss_end at its end, so the loaded region.bin holds only code/rodata/data. In
     image mode (card_bss=None) .bss stays inside the region, laid out and shipped as zeros."""
     hooks = " ".join(f'KEEP("{o}"(.x70mod.hooks))' for o in objects)
-    region_bss = "" if card_bss else ".bss : { *(.bss .bss.* COMMON) } :region"
+    # bss by alignment, largest first: a 4 KB-aligned buffer (plane_alias.c l2_copy) then leaves no padding gap
+    region_bss = "" if card_bss else ".bss : { *(SORT_BY_ALIGNMENT(.bss .bss.*)) *(COMMON) } :region"
     if card_bss:
         bss_addr, bss_size = card_bss
         card = ["__mod_end = .;",

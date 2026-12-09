@@ -38,6 +38,7 @@
     "jpeg.c",
     "xpan.c",
     "halo.c",
+    "lutfilm.c",
     "cine.c",
     "recipe.c",
     "recipe_cat.c",

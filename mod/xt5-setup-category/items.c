@@ -81,6 +81,10 @@ static const struct fm_choice split_opts[] = {{.stock = STOCK_OFF}, {.text = u"T
 /* LUT (lut.c): FUJIMOD\LUTS\LUT1.BIN .. LUT7.BIN, made from .cube files by tools/lut/cube_to_xlut.py. */
 static const struct fm_choice lut_opts[] = {{.stock = STOCK_OFF}, {.text = u"LUT 1"}, {.text = u"LUT 2"}, {.text = u"LUT 3"},
                                             {.text = u"LUT 4"}, {.text = u"LUT 5"}, {.text = u"LUT 6"}, {.text = u"LUT 7"}};
+/* LUT FILM (lutfilm.c): FUJIMOD\LUTS\FILM0.BIN (REC.709) .. FILM7.BIN, made by tools/lut/film.py. */
+static const struct fm_choice lutfilm_opts[] = {{.stock = STOCK_OFF}, {.text = u"REC.709"}, {.text = u"LUT 1"},
+                                                {.text = u"LUT 2"}, {.text = u"LUT 3"}, {.text = u"LUT 4"},
+                                                {.text = u"LUT 5"}, {.text = u"LUT 6"}, {.text = u"LUT 7"}};
 static const struct fm_choice dcrop_opts[] = {{.stock = STOCK_OFF}, {.text = u"1.25x"}, {.text = u"1.4x"},
                                               {.text = u"1.6x"}, {.text = u"2.0x"}};
 
@@ -112,6 +116,8 @@ const struct fm_item fm_items[SETUP_CATEGORY_ITEMS] = {
     {.label = u"DIGITAL CROP", .count = 5, .initial = 0, .choices = dcrop_opts},
     /* LUT (leaks.h FM_ITEM_LUT 17): Xcape catalog TONE page only, like the x70 ports. */
     {.label = u"LUT", .count = 8, .initial = 0, .choices = lut_opts},
+    /* LUT FILM (leaks.h FM_ITEM_LUTFILM 18): Xcape catalog TONE page only. */
+    {.label = u"LUT FILM", .count = 9, .initial = 0, .choices = lutfilm_opts},
 };
 
 /* Contiguous ranges into fm_items, in page order. */

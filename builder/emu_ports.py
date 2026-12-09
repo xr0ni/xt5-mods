@@ -10,6 +10,10 @@ from unicorn import UcError
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tools', 'trace'))
 import fmtrace
 
+# LUT FILM (lutfilm.c): NOSTALGIC NEG's colour-selector words and their stock 4.31 values.
+LUTFILM_WORDS = {0x336d4f4: 0xac47, 0x3364608: 0xaf31, 0x3366c00: 0xbf01, 0x3366b10: 0xbf2d,
+                 0x3366b60: 0xbf43, 0x3366bb0: 0xbf17, 0x3366448: 0xb999}
+
 
 def card_quiet(uc, sym):
     """Model the card as idle (trace.h card guard): no still in progress, none in the quiet window. The
@@ -544,6 +548,8 @@ def ports_pixels_check(uc, call, sym, items, apply):
 
     if 'fm_lut_apply' in sym:
         lut_check(uc, call, sym, apply, setting, desc, plane)
+    if 'fm_lutfilm_poll' in sym:
+        lutfilm_check(uc, call, sym, apply, setting)
     if os.environ.get('FX_PROFILE') and 'fm_lut_apply' in sym:
         fx_profile(uc, call, sym, apply, setting, set_rows, desc, plane)
 
@@ -652,6 +658,80 @@ def lut_check(uc, call, sym, apply, setting, desc, plane):
     print(f'ports lut ok: OFF and identity leave the plane, teal-orange / mono-red BIT-EXACT to xlut.camera_row '
           f'(flat runs, unequal pair lumas, row padding untouched), split into 3 lanes in reverse chunk order bit-exact, corrupt file refused, LUTTIME.TXT report once per new shot ({runs} runs)')
 
+
+
+def lutfilm_check(uc, call, sym, apply, setting):
+    """LUT FILM (lutfilm.c): a FILM file goes into table 2, curves 27-29 and the seven selector words, and both
+    still buffers are repacked with the stock packer (run here from the firmware image); the section 5 reload
+    is undone on the next poll; a bad file, OFF and a missing buffer all leave or put back stock 4.31."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tools', 'lut'))
+    import film
+    import xlut
+
+    TABLE2, CURVES, BUF_PLAIN, BUF_TONED = 0x1bf1b20, 0x1bc8ce8 + 76 * 27, 0x4ba5e08, 0x4ba5e28
+    HEAP, BUFS, FILM = 0x7C000000, 0x7C100000, film.FILE_BYTES
+    for base, size in ((HEAP, 0x20000), (BUFS, 0x20000)):
+        uc.mem_map(base, size)
+    try:
+        uc.mem_map(0x4BA5000, 0x1000)
+    except UcError:
+        pass
+    stock_table, stock_curves = bytes(uc.mem_read(TABLE2, film.TABLE_BYTES)), bytes(uc.mem_read(CURVES, 228))
+    plain, toned = BUFS, BUFS + 0x10000
+    uc.mem_write(plain, b'\xa5' * film.TABLE_BYTES)
+    uc.mem_write(toned, b'\x5a' * film.TABLE_BYTES)
+    uc.mem_write(BUF_PLAIN, struct.pack('<Q', plain))
+    uc.mem_write(BUF_TONED, struct.pack('<Q', toned))
+    uc.mem_write(sym['fm_film_mem'][0], struct.pack('<Q', HEAP))
+    r32 = lambda name: struct.unpack('<I', uc.mem_read(sym[name][0], 4))[0]
+    words = lambda: [struct.unpack('<I', uc.mem_read(a, 4))[0] for a in LUTFILM_WORDS]
+    stock_words = list(LUTFILM_WORDS.values())
+
+    def poll():
+        call(sym['fm_lutfilm_poll'][0], count=400_000_000)
+        return r32('fm_film_status')
+
+    def pick(value, blob=None):
+        if blob is not None:
+            uc.mem_write(HEAP + FILM, blob)                   # the file image (no card in the emulator)
+        card_quiet(uc, sym)
+        call(apply, setting('LUT FILM'), value)
+        return poll()
+
+    def state():
+        return (bytes(uc.mem_read(TABLE2, film.TABLE_BYTES)), bytes(uc.mem_read(CURVES, 228)), words(),
+                bytes(uc.mem_read(plain, film.TABLE_BYTES)), bytes(uc.mem_read(toned, film.TABLE_BYTES)))
+
+    teal = film.pack(film.build_table(film.cube_fn(xlut.make_cube(33, xlut.SAMPLES['teal-orange'], 't'))))
+    assert pick(4, teal) == 1, ('LUT 3 not applied', r32('fm_film_status'))
+    t2, cv, w, p, q = state()
+    assert t2 == teal[film.TABLE_AT:] and cv == teal[16:16 + 228], "table 2 / curves 27-29 are not the file's"
+    assert w == [0xb9b8] * 7, ('selector words not at the zero key', [hex(x) for x in w])
+    assert p == q and p != b'\xa5' * film.TABLE_BYTES, 'still buffers not repacked (or differ)'
+    lut_packed = p
+    for a, v in LUTFILM_WORDS.items():                        # the section 5 reload puts them back
+        uc.mem_write(a, struct.pack('<I', v))
+    poll()
+    assert words() == [0xb9b8] * 7 and r32('fm_film_rewrites') == 1, 'words not kept after the reload'
+    bad = bytearray(teal)
+    bad[5000] ^= 1
+    assert pick(5, bytes(bad)) == 3, ('corrupt file not refused', r32('fm_film_status'))
+    t2, cv, w, p, q = state()
+    assert t2 == stock_table and cv == stock_curves and w == stock_words, 'a refused file left NN changed'
+    stock_packed = p
+    assert p == q and p != lut_packed, 'stock not repacked'
+    base = film.pack(film.build_table())
+    assert pick(1, base) == 1 and state()[0] == base[film.TABLE_AT:], 'REC.709 not applied'
+    assert pick(0) == 0, 'OFF status'
+    assert state() == (stock_table, stock_curves, stock_words, stock_packed, stock_packed), 'OFF != stock'
+    uc.mem_write(BUF_TONED, bytes(8))                         # buffers not prepared yet (early boot)
+    assert pick(4, teal) == 7, 'missing buffer not reported'
+    uc.mem_write(BUF_TONED, struct.pack('<Q', toned))
+    assert poll() == 1 and state()[3:] == (lut_packed, lut_packed), 'buffers not packed once present'
+    assert pick(0) == 0 and state() == (stock_table, stock_curves, stock_words, stock_packed, stock_packed)
+    print('ports lutfilm ok: FILM file -> table 2 + curves 27-29 + 7 zero-key words, both still buffers repacked '
+          '(stock packer); words rewritten after the reload; corrupt file, OFF and REC.709 handled; late buffers '
+          'packed; OFF restores stock 4.31 byte for byte')
 
 
 def fx_profile(uc, call, sym, apply, setting, set_rows, desc, plane):

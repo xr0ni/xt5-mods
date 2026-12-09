@@ -13,6 +13,10 @@ enum { FM_ITEM_LEAKS, FM_ITEM_HALO, FM_ITEM_BORDERS, FM_ITEM_STAMP, FM_ITEM_GRAI
 enum { FM_ITEM_MATTE = 12, FM_ITEM_VIGNETTE = 13, FM_ITEM_ROLLOFF = 14, FM_ITEM_SPLIT = 15, FM_ITEM_DCROP = 16 };
 /* LUT: a 3D colour look-up table from FUJIMOD\LUTS (lut.c), item 17 (TONE page in Xcape). */
 enum { FM_ITEM_LUT = 17 };
+/* LUT FILM: a LUT in the camera's own colour pipeline on NOSTALGIC NEG's slot (lutfilm.c), item 18 (TONE). */
+enum { FM_ITEM_LUTFILM = 18 };
+/* Input task, ~10 times a second (xcape.c): follows the LUT FILM row, keeps its words after the reload. */
+void fm_lutfilm_poll(void);
 
 /* TONE: VIGNETTE, HIGHLIGHT ROLLOFF, SPLIT TONING on the picture rectangle (tone.c). */
 void fm_tone_apply(const void *descriptor);

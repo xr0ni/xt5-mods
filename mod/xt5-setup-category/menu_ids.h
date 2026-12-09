@@ -4,8 +4,9 @@
 /* Item i's virtual setting is FIRST_SETTING + i: above every X-T5 4.31 stock setting (0xded). */
 #define SETUP_CATEGORY_FIRST_SETTING 0xe02
 /* Items across all sub-categories (items.c); the gates in menu_hooks.S answer this many settings. */
-#define SETUP_CATEGORY_ITEMS 18   /* 11 feature items + 1 recipe picker slot (11) + 5 x70 ports (MATTE 12,
-                                   * VIGNETTE 13, ROLLOFF 14, SPLIT 15, DIGITAL CROP 16) + LUT 17 (leaks.h) */
+#define SETUP_CATEGORY_ITEMS 19   /* 11 feature items + 1 recipe picker slot (11) + 5 x70 ports (MATTE 12,
+                                   * VIGNETTE 13, ROLLOFF 14, SPLIT 15, DIGITAL CROP 16) + LUT 17 + LUT FILM 18
+                                   * (leaks.h) */
 #define RECIPE_SLOT_FIRST 11       /* item index of the single recipe picker slot */
 #define RECIPE_SLOTS 1
 /* Sub-category pages under MOD MENU (items.c). */

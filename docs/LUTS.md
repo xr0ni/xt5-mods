@@ -99,3 +99,59 @@ plane readable through the cache.
 
 DIAG.TXT also has `lut st<status> slot<n> runs<n> ticks<n>` (status 1 ready, 2 file missing or short,
 3 bad header, 4 bad checksum).
+
+## LUT FILM: the LUT as a film simulation
+
+**Status: emulator-checked, not yet camera-tested.**
+
+**TONE → LUT FILM** puts a LUT into the camera's own colour pipeline instead of grading the JPEG
+afterwards. Pick a LUT FILM choice, then pick **NOSTALGIC NEG** as the film simulation: the look is then
+in live view, the JPEG and in-camera RAW conversion, at no extra time per shot. LUT FILM OFF gives back
+the stock NOSTALGIC NEG. The **LUT** row still works on its own, on any film.
+
+| choice | file | what you get |
+|---|---|---|
+| OFF | none | stock NOSTALGIC NEG |
+| REC.709 | `FUJIMOD/LUTS/FILM0.BIN` | a plain, neutral Rec.709 rendering |
+| LUT 1..7 | `FUJIMOD/LUTS/FILM1.BIN` .. `FILM7.BIN` | that slot's `.cube` on top of the Rec.709 rendering |
+
+The converters write the FILM files next to the LUT files: the Mac app and `cube_to_xlut.py` make
+`FILM<n>.BIN` from each `.cube`, plus `FILM0.BIN` once. For LUT files that are already on a card:
+
+```sh
+python tools/lut/film.py /Volumes/CARD     # FILM0.BIN, and FILM<n>.BIN for each LUT<n>.BIN without one
+```
+
+A FILM file made from the `.cube` is closer to it than one made from a `LUT<n>.BIN`.
+
+**Live view** builds its colour table when its processing restarts, for example after a film change. So
+pick the LUT FILM choice first, then NOSTALGIC NEG. If you change the choice while NOSTALGIC NEG is
+already set, change the film away and back. JPEGs use the new table straight away.
+
+### How LUT FILM works
+
+The method is sawdsawd's X-T5 4.31 research (x70view `research/xt5-431/film-lut`: `make_hw_table.py`,
+`flog2_base.py` and the `film_lut` module), which showed it working on the camera.
+
+- The X-T5 has four hardware 3D colour tables (`0x1bdaea0 + type × 0xb640`), 17³ nodes of 12-bit
+  Adobe RGB. Table 2 is NOSTALGIC NEG's.
+- With a LUT film on, NOSTALGIC NEG's seven colour-selector words point at a zero key, so its film
+  colour is neutral. Its tone curves 27/28/29 hold a log encoding of camera linear,
+  `E(x) = log2(1 + 128x) / log2(129)`.
+- Table 2 then maps each node to: decoded linear → BT.709 primaries → metered grey at 18% → BT.709
+  OETF → your `.cube` → back to the camera's Adobe RGB output. Metered grey (x = 0.16865) is the input
+  that stock PROVIA renders as sRGB 118.
+- `tools/lut/film.py` (and the Mac app, byte-identical) do all of that maths offline. The camera
+  (`lutfilm.c`) only checks the file and copies it in. It then repacks the two prepared still buffers
+  with the camera's own packer (`0x137ab88`).
+- At first use the camera checks that table 2, the curves and the words are the stock 4.31 bytes
+  (sums), then keeps a copy for OFF. On any other firmware it changes nothing. The copy and the loaded
+  file (2 × 46,912 bytes) come from the firmware heap, not the mod region.
+- About 22 s after power-on the camera reloads the selector words. The MODS input poll (about 10 a
+  second) writes them back.
+
+File (`FILM<n>.BIN`, 46,912 bytes): `"XFLM"`, version 1, a 32-bit word sum, the table size, the three
+76-byte tone records, padding to 256, then 18³ quads of u16 `{R, G, B, 0}` (R fastest).
+
+The trace records each change (event `LUTFILM`: the choice and `fm_film_status`): 1 on, 2 file missing, 3 bad file, 4 no heap,
+5 not stock 4.31 (nothing written), 6 page mapping failed, 7 still buffers not ready yet (tried again).

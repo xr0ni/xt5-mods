@@ -3,6 +3,8 @@
 
     python tools/lut/cube_to_xlut.py MyLook.cube 1 /Volumes/CARD
         -> /Volumes/CARD/FUJIMOD/LUTS/LUT1.BIN   (pick "LUT 1" on the TONE page)
+           /Volumes/CARD/FUJIMOD/LUTS/FILM1.BIN  (LUT FILM "LUT 1": the camera's own pipeline, film.py)
+           /Volumes/CARD/FUJIMOD/LUTS/FILM0.BIN  (LUT FILM "REC.709", once)
 
     python tools/lut/cube_to_xlut.py sample:teal-orange 1 build/sd-card
         -> a built-in test look, no .cube needed (teal-orange, bleach, mono-red, identity)
@@ -15,6 +17,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import film  # noqa: E402
 import xlut  # noqa: E402
 
 
@@ -42,6 +45,9 @@ def main():
     with open(out, "wb") as f:
         f.write(blob)
     print(f"{out}: {len(blob)} bytes, '{title}' (from a {cube.size}^3 cube) -> menu LUT {a.slot}")
+    print(film.write(a.card, a.slot, film.build_table(film.cube_fn(cube))), f"-> LUT FILM LUT {a.slot}")
+    if not os.path.exists(os.path.join(folder, "FILM0.BIN")):
+        print(film.write(a.card, 0, film.build_table()), "-> LUT FILM REC.709")
 
 
 if __name__ == "__main__":

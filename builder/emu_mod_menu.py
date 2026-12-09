@@ -77,6 +77,14 @@ def main():
     for site in (APPLY, VALUE, VALID, AVAIL):
         uc.mem_write(site + 4, struct.pack('<II', 0x52800f00 | 0, RET))   # mov w0, #0x78 (stock marker)
     mapped = [(APP[0], APP[1]), (0x2BC8000, 0x2BDD000)]
+    # LUT FILM (lutfilm.c): NOSTALGIC NEG's seven colour-selector words, section 5 data (not in the card
+    # image), at their stock 4.31 values.
+    for address, word in emu_ports.LUTFILM_WORDS.items():
+        try:
+            uc.mem_map(address & ~0xFFF, 0x1000)
+        except UcError:
+            pass
+        uc.mem_write(address, struct.pack('<I', word))
     for w in patches['words']:                       # any other hook word's page (APP_B: not in the image)
         page = w['address'] & ~0xFFF
         if not any(lo <= page < hi for lo, hi in mapped):
@@ -893,10 +901,10 @@ def xcape_check(uc, call, sym):
 
     item_value = sym['fm_item_value'][0]
     w32('fm_xcape_on', 1)
-    for nm, v in (('fm_xc_tab', 1), ('fm_xc_row', 1), ('fm_xc_focus', 1), ('fm_xc_edit', 0)):
+    for nm, v in (('fm_xc_tab', 1), ('fm_xc_row', 2), ('fm_xc_focus', 1), ('fm_xc_edit', 0)):
         w32(nm, v)
-    assert key(3) == 0 and r32('fm_xc_row') == 2, 'DOWN must move to the next row and be consumed'
-    before = call(item_value, 14)                                     # TONE row 2 = HIGHLIGHT ROLLOFF (item 14; row 0 LUT)
+    assert key(3) == 0 and r32('fm_xc_row') == 3, 'DOWN must move to the next row and be consumed'
+    before = call(item_value, 14)                                     # TONE row 3 = HIGHLIGHT ROLLOFF (item 14; rows 0, 1 LUT, LUT FILM)
     key(5)                                                            # RIGHT: next value
     after = call(item_value, 14)
     assert after == (before + 1) % 3, ('RIGHT must step the value', before, after)
