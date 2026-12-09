@@ -67,7 +67,9 @@ list, status and roadmap: [docs/MODS.md](docs/MODS.md).
 
 ## Install
 
-1. Format an SD card (FAT) in the camera.
+1. Use a FAT32 SD card: the boot loader cannot read exFAT, which is how cameras and computers usually
+   format cards over 32 GB, so format a large card as FAT32 (MS-DOS FAT) on a computer. A fast-boot build
+   reaches live view in about 2-3 s ([docs/BOOT_SPEED.md](docs/BOOT_SPEED.md)).
 2. Copy `ffboot.bin`, `marble_init.bin` and the `FUJIMOD` folder from a build to the card root.
 3. Put the card in the camera. Hold the **front dial + rear dial** while powering on.
 4. Press **MENU** once (this loads the mods; the stock menu is unchanged) and close it again. Then, on

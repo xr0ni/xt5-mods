@@ -24,9 +24,28 @@ echo "== compiling the core (card mode) and the mods (image mode) from source ==
 "$PY" "$REPO/tools/build_mod.py" --mod "$REPO/mod/xt5-setup-category" --target-dir "$TGT" --firmware "$FW" \
     --mode image --region 400000:bc000 --out "$REPO/build/mod-sd/xt5-setup-category"
 
+# Never let a firmware update file near a card build (the camera would offer to install it).
+for d in "$STOCK" "$OUT"; do
+    if ls "$d"/FWUP*.DAT "$d"/fwup*.dat >/dev/null 2>&1; then echo "refusing: an update DAT is in $d"; exit 1; fi
+done
+
 echo "== assembling the card image (loader + tables) and running the emulator check =="
-rm -rf "$OUT"
+rm -rf "$OUT" "$OUT.plain"
 bash "$REPO/tools/build_sd_card_v8.sh" "$STOCK" "$OUT"
+
+# FAST BOOT. When STOCK_DIR is a speed-loader startup (fujimod-sd-card sd-boot-v1-startup --speed-loader,
+# see docs/BOOT_SPEED.md), pack ffboot.bin for it: LZ4 (12 MB read -> 4.4 MB) and SD high speed.
+# XCAPE_SPEED picks the flags (default lz4,hs, the X-T5 camera-tested pick; "" = the plain file).
+SPEED="${XCAPE_SPEED-lz4,hs}"
+if [ -n "$SPEED" ] && "$PY" -c "import struct,sys; sys.exit(open(sys.argv[1],'rb').read().find(struct.pack('<4Q',0x3130445053324858,1,0,0)) < 0)" "$STOCK/marble_init.bin"; then
+    echo "== fast boot: packing ffboot.bin for the speed loader ($SPEED) =="
+    mv "$OUT" "$OUT.plain"
+    "$PY" "$REPO/tools/speed/xp5_speed_card.py" "$STOCK" "$REPO/tools/speed/sd-boot-v1-xp5-speed-loader.generated.json" \
+        "$OUT" --flags "$SPEED" --ffboot "$OUT.plain/ffboot.bin" | grep -v '^ \|^{\|^}'
+    "$PY" "$REPO/tools/speed/verify_speed.py" --card "$STOCK" "$OUT" "$OUT.plain/ffboot.bin" "$REPO/tools/speed"
+    mv "$OUT.plain/FUJIMOD" "$OUT/FUJIMOD"
+    rm -rf "$OUT.plain"
+fi
 
 # Bundle the version-controlled recipe pack: the MY-tab picker reads FUJIMOD/RECIPES.IDX + RECIPES/*.JSN.
 if [ -f "$REPO/recipes/RECIPES.IDX" ]; then
