@@ -102,7 +102,7 @@ DIAG.TXT also has `lut st<status> slot<n> runs<n> ticks<n>` (status 1 ready, 2 f
 
 ## LUT FILM: the LUT as a film simulation
 
-**Status: emulator-checked, not yet camera-tested.**
+**Status: camera-confirmed** (X-T5 4.31, 2026-12-09: the LUT looks on NOSTALGIC NEG in live view and the JPEG, REC.709, OFF back to stock NOSTALGIC NEG).
 
 **TONE → LUT FILM** puts a LUT into the camera's own colour pipeline instead of grading the JPEG
 afterwards. Pick a LUT FILM choice, then pick **NOSTALGIC NEG** as the film simulation: the look is then
