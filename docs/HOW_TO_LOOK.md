@@ -287,15 +287,21 @@ caller, replacing it wholesale is safe.
 | `rd()` returns `None` | not in the ELF; it is flash-loaded or runtime |
 | A "codec code" moves with frame rate | it is a string id |
 | Changing a width freezes the camera | width is an invariant (40 call sites) |
+| **One mode works, its sibling does not** | **find the sibling's own table rows.** The mechanism is almost always identical, not different. Open gate 4K HQ worked and 6.2K did not: 4K's standby rows are pairs 235/236, 6.2K's are pairs **157-160**, and only the first set had been moved. Same trick, second table. |
+| **Your patch applied and the symptom persists** | **decode what your patch now does.** The bound you chose may include the case you are debugging. `sub #0xe; cmp #2; b.hi` forces codes `0xe..0x10` — which contains `0xf`, the size being fixed. Pick the set deliberately (`tst` with a mask), not the first constant that excludes your test case. |
+| A symptom explained by a mechanism you have not tested | that is a guess wearing a fact's clothes. Say "measured: X, cause unknown" and keep looking, or it becomes the reason you disable the feature instead of fixing it. |
 
 ---
 
 ## 11. The five-minute version
 
 1. `gh api .../branches | grep -i <feature>` and `grep -ri <feature> research/` — **always first**.
+   **And again every time a new symptom appears**, not once per project: upstream moves in hours. The
+   6.2K live-view fix landed upstream four hours before this repo finished guessing at it.
 2. Read the matching `*facts.json` upstream if it exists.
 3. Find the **writer** of the field, with the §4b scan.
 4. `idalib.decompile` the function that owns it; `disasm` the exact site you intend to patch.
+   **Decode your own patch too** — expand the immediates and check which inputs it now catches.
 5. If another body has the feature, **diff** (§7).
 6. Check the layer: is this where the feature lives, or downstream of it?
 7. Only then choose a mechanism ([ADDING_FEATURES.md](ADDING_FEATURES.md) §4).
