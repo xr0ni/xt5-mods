@@ -29,6 +29,9 @@ void fm_items_all_off(void);   /* menu.c: every effect row Off, one save */
 void fm_lut_names_load(int force);         /* lut.c: slot names from the LUT file headers */
 const char *fm_lut_name(unsigned slot);
 void fm_lutfilm_poll(void);                 /* lutfilm.c */
+void fm_og4k_poll(void);                    /* og_words.c: OPEN GATE */
+void fm_og_label_poll(void);                /* og_label.c: its [4K]3:2 / [6.2K]3:2 labels */
+void fm_halo_reserve(void);                 /* halo.c: its heap block, the first time HALATION is on */
 
 #define MODITEM_BASE 0xe02u
 
@@ -56,8 +59,8 @@ enum {
 
 /* ---- what the menu shows -------------------------------------------------------------------------------- */
 enum { I_LEAKS, I_HALO, I_BORDERS, I_STAMP, I_GRAIN, I_NR, I_JPEG, I_FRAMING, I_ASPECT, I_SURROUND,
-       I_DESQUEEZE, I_RECIPE, I_MATTE, I_VIGNETTE, I_ROLLOFF, I_SPLIT, I_DCROP, I_LUT, I_LUTFILM };
-_Static_assert(SETUP_CATEGORY_ITEMS == 19, "items.c order: update the MODS menu tables");
+       I_DESQUEEZE, I_RECIPE, I_MATTE, I_VIGNETTE, I_ROLLOFF, I_SPLIT, I_DCROP, I_LUT, I_LUTFILM, I_OPENGATE };
+_Static_assert(SETUP_CATEGORY_ITEMS == 20, "items.c order: update the MODS menu tables");
 
 enum { TAB_FILM, TAB_TONE, TAB_COMPOSE, TAB_IMAGE, TAB_RECIPE, TABS };
 struct tab { const char *name; uint8_t n; uint8_t item[ROWS_MAX]; };
@@ -65,7 +68,7 @@ static const struct tab tabs[TABS] = {
     {"FILM LOOK", 5, {I_LEAKS, I_HALO, I_BORDERS, I_STAMP, I_GRAIN}},
     {"TONE", 5, {I_LUT, I_LUTFILM, I_VIGNETTE, I_ROLLOFF, I_SPLIT}},
     {"COMPOSE", 6, {I_FRAMING, I_ASPECT, I_SURROUND, I_DCROP, I_MATTE, I_DESQUEEZE}},
-    {"IMAGE", 2, {I_NR, I_JPEG}},
+    {"IMAGE", 3, {I_NR, I_JPEG, I_OPENGATE}},
     {"RECIPE", 0, {0}},
 };
 
@@ -73,7 +76,7 @@ static const struct tab tabs[TABS] = {
 static const char *const label[SETUP_CATEGORY_ITEMS] = {
     "LIGHT LEAKS", "HALATION", "FILM BORDERS", "DATE STAMP", "GRAIN", "HIGH ISO NR BELOW -4", "JPEG ULTRAFINE",
     "FRAMING GUIDELINE", "ASPECT RATIO", "SURROUND VIEW", "DESQUEEZE", "RECIPE", "MATTE", "VIGNETTE",
-    "HIGHLIGHT ROLLOFF", "SPLIT TONING", "DIGITAL CROP", "LUT", "LUT FILM",
+    "HIGHLIGHT ROLLOFF", "SPLIT TONING", "DIGITAL CROP", "LUT", "LUT FILM", "OPEN GATE",
 };
 static const char *const help[SETUP_CATEGORY_ITEMS] = {
     "Light leaks along the frame edge", "Glow that bleeds from bright highlights",
@@ -84,6 +87,7 @@ static const char *const help[SETUP_CATEGORY_ITEMS] = {
     "Eases highlights into white", "Tints shadows and highlights apart", "Centred crop, saved at its own size",
     "A .cube look from FUJIMOD/LUTS on the card",
     "Then pick NOSTALGIC NEG: the LUT is the film",
+    "3:2 video: 4K HQ and 6.2K use the full sensor height",
 };
 
 /* Values in Title Case, in each item's choice order (items.c). A count mismatch falls back to items.c. */
@@ -117,7 +121,7 @@ static const char *const v_lutfilm[] = {"Off", "Rec.709", "LUT 1", "LUT 2", "LUT
 static const struct { const char *const *v; unsigned n; } values[SETUP_CATEGORY_ITEMS] = {
     V(v_leaks), V(v_halo), V(v_borders), V(v_stamp), V(v_grain), V(v_nr), V(v_onoff), V(v_framing), V(v_aspect),
     V(v_surround), V(v_desq), {0, 0}, V(v_matte), V(v_vignette), V(v_rolloff), V(v_split), V(v_dcrop), V(v_lut),
-    V(v_lutfilm),
+    V(v_lutfilm), V(v_onoff),
 };
 #undef V
 
@@ -731,6 +735,8 @@ enum { UI_REC = 3 };
  * live-view repaint the badge and guides already use), and no stock UI request is ever made. */
 void fm_input_hook(void)
 {
+    fm_og4k_poll();                           /* OPEN GATE: re-apply after the section 5 reload */
+    fm_og_label_poll();                       /* its labels: same, for their four words */
     volatile uint32_t *ev = (volatile uint32_t *)(uintptr_t)0x25E3760u;
     unsigned code = ev[0];
     unsigned phase = *(const volatile uint16_t *)(uintptr_t)0x25E3768u;
@@ -745,6 +751,7 @@ void fm_input_hook(void)
     fm_hang_key(code, phase);                 /* hangdump.c: save the camera state if it looks frozen */
     fm_card_flush();                          /* postponed settings/LUT card work, once the still is saved */
     fm_lutfilm_poll();                        /* lutfilm.c: the LUT FILM row, and its words after the reload */
+    fm_halo_reserve();                        /* halo.c: HALATION's 200 KB, once, from the heap */
 
     if (!fm_xcape_on) {
         /* Only on the plain shooting screen. Playback, the camera MENU (still REC mode underneath: a push

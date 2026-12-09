@@ -22,7 +22,8 @@ void *fm_smp_lane_buf(uint32_t lane, uint32_t k);
 static inline void *fm_smp_lane_row(uint32_t lane) { return fm_smp_lane_buf(lane, 0); }
 
 /* Row buffers every lane has (sets the pool up on first use): 3 or 1 with the pool on, 3 when it is off
- * (one lane: fm_scratch). A pass needing more buffers than this runs on one lane. */
+ * (one lane: fm_scratch). A pass needing more buffers than this runs on one lane. A target built without the
+ * pool (FM_XC_SMP_POOL 0) reports 1. */
 uint32_t fm_smp_lane_rows(void);
 
 /* Many small passes in a row (matte bands): quiet(1) stops the per-pass SMP trace, quiet(0) logs their

@@ -38,7 +38,7 @@ PAGE_ID, CATEGORY_ID, FIRST_SETTING = 191, 192, 0xE02
 CATEGORY_NODE = 0x1BC61F8          # SET UP section 192 (id 192, setting 10): the sub-category template
 CATEGORIES = 4
 FIRST_SLOT, SLOTS, MOD_MENU_SLOT, LABEL_CHARS = 0x141D, 13, 0x1425, 27
-MAX_ITEMS, MAX_CHOICES = 19, 9
+MAX_ITEMS, MAX_CHOICES = 20, 9
 ITEM, CHOICE = 24, 16
 # Node ordinals. Stock keeps node_by_ordinal[ordinal] = node at 0x1bb9288 (1,619 entries; APP_A),
 # and MENU reopened after a half-press exit resumes the saved position through it, with no lookup.

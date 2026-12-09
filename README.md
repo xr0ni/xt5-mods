@@ -59,6 +59,7 @@ placeholder. The LUT Converter image is the app's own window render.</sub>
 | | Matte | A black or white matte around the picture |
 | **IMAGE** | High ISO NR | Noise reduction below the stock minimum (−5 to −7) |
 | | JPEG Ultrafine | FINE JPEGs encoded at the quantizer floor |
+| | **Open Gate** | **3:2 video** from the full sensor height: 4K HQ records 3264×2160 (3:2 live view, `[4K]3:2`, no `CROP 1.23x`) and 6.2K records 6240×4160 (`[6.2K]3:2`). Q leaves it alone (it is a video mode, not an effect) |
 | **RECIPE** | | Load a film recipe from the card and apply it live; save it to a C1–C7 bank with the camera's own Edit/Save Custom Setting |
 
 Effects are baked into the JPEG when it is saved, and in-camera RAW conversion runs them too. The heavy

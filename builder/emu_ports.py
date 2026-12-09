@@ -828,9 +828,22 @@ def card_signal_check(uc, call, sym):
     changed(T3 + 300 * ms)
     changed(T3 + 1_200 * ms)
     assert busy(T3 + 1_500 * ms) and not busy(T3 + 2_200 * ms), 'second file did not restart the settle'
+    # The case that was actually measured on an X-E5 (2026-12-08): the two files land further apart than
+    # the settle, so the guard releases between them --
+    #   CARD_FREE 19.948 -> CARD_SAVED 20.954 -> CARD_FREE again 21.205
+    # A change after the window latched must re-arm it, or a deferred write starts while the second file
+    # is still being written.
+    T4 = T3 + 20_000 * ms
+    still(T4)
+    changed(T4 + 300 * ms)
+    assert not busy(T4 + 1_400 * ms), 'first file should settle and release'
+    changed(T4 + 1_500 * ms)                       # the second file, 100 ms after the release
+    assert busy(T4 + 1_600 * ms) and busy(T4 + 2_400 * ms), \
+        'a file landing after the release must re-arm the guard'
+    assert not busy(T4 + 2_600 * ms), 'the re-armed window must settle again'
     card_quiet(uc, sym)
     print('card signal ok: busy until the free count changes after the still and settles 1 s (a second file '
-          'restarts it, an earlier change does not count), 10 s cap without a change')
+          'restarts it, also when it lands after the release; an earlier change does not count), 10 s cap')
 
 
 def trace_check(uc, call, sym, fs_opens):

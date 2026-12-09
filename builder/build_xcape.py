@@ -7,7 +7,8 @@ u32 region bytes, u64 lookup, u32 words, u32 rehook}, then the hook words {u64 a
 image (region.bin). The core copies the image to base and installs the words. rehook: the offset from base
 of the image's fm_core_rehook slot (osd.c), where the core puts its re-check for the section 5 reload; 0 none.
 
-usage: python build_xcape.py MOD_SD_BUILD_DIR OUT_FILE
+usage: python build_xcape.py MOD_SD_BUILD_DIR OUT_FILE [TARGET] [--emulator]   (TARGET default xt5-431)
+--emulator accepts a build made with XCAPE_EMU_OSD=1 (emulator-only OSD drawing); without it such a build is refused.
 """
 import hashlib
 import json
@@ -15,16 +16,23 @@ import os
 import struct
 import sys
 
-BASE, SIZE, MAX_WORDS, LOOKUP_ENTRY = 0x400000, 0xBC000, 64, 0x12E4B88
+BASE, SIZE, MAX_WORDS = 0x400000, 0xBC000, 64
+LOOKUP_ENTRIES = {'xt5-431': 0x12E4B88, 'xe5-112': 0x13F2ABC}   # menu_registry_lookup (the core owns it)
 
 
 def main():
-    build, out = sys.argv[1:3]
+    emulator = '--emulator' in sys.argv
+    argv = [a for a in sys.argv[1:] if a != '--emulator']
+    build, out = argv[0:2]
+    target = argv[2] if len(argv) > 2 else 'xt5-431'
+    LOOKUP_ENTRY = LOOKUP_ENTRIES[target]
     manifest = json.load(open(os.path.join(build, 'manifest.json')))
+    if manifest.get('emulator_only') and not emulator:
+        raise SystemExit('emulator-only build (XCAPE_EMU_OSD=1): not for a camera SD card (pass --emulator for an emulator run)')
     (region,) = manifest['regions']
     image = open(os.path.join(build, region['file']), 'rb').read()
     assert int(region['address'], 16) == BASE and hashlib.sha256(image).hexdigest() == region['sha256']
-    assert manifest['target'] == 'xt5-431' and len(image) <= SIZE
+    assert manifest['target'] == target and len(image) <= SIZE
     (override,) = [o for o in manifest['overrides'] if o['name'] == 'menu_registry_lookup']
     lookup = int(override['address'], 16)
     assert BASE <= lookup < BASE + len(image)

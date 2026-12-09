@@ -4,10 +4,24 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "api.h"
+#include "fm_target.h"
 #include "trace.h"
 
+/* Per-target switches (fm_target.h; both on for the X-T5 4.31, whose addresses they use):
+ *   FM_XC_CARD_GUARD  the card guard below (fm_card_busy). Off: the card always counts as quiet, nothing is
+ *                     postponed, and the trace ring itself still runs.
+ *   FM_XC_USB_DEBUG   FUJIMOD\USBDEBUG.TXT turning on FF80 memory reads (a byte of the stock config block). */
+#ifndef FM_XC_CARD_GUARD
+#define FM_XC_CARD_GUARD 1
+#endif
+#ifndef FM_XC_USB_DEBUG
+#define FM_XC_USB_DEBUG 1
+#endif
+
 extern uint64_t fm_clock_hz;              /* datestamp.c: timer rate, measured at MENU opens; 0 until then */
+#if FM_XC_CARD_GUARD
 void fm_card_job(unsigned job);           /* menu.c: runs one postponed FM_CARD_* job */
+#endif
 
 struct fm_trace_log fm_trace_log = {
     .magic = "FMTRACE",
@@ -82,7 +96,9 @@ void fm_trace_still_mark(void)
  * runs only when byte 0xf7 of the live config block is nonzero. A plain RAM write, cleared at the next
  * power-on; nothing is saved to flash. Set from the shooting screen, as x70view's REC veneer does, and
  * only when FUJIMOD\USBDEBUG.TXT asked for it (the camera then shows up as 04cb:ff80 on USB). */
+#if FM_XC_USB_DEBUG
 #define ACTIVE_CONFIG ((const volatile uint64_t *)0x02066d90ul)
+#endif
 
 void fm_trace_osd_frame(bool shooting)
 {
@@ -91,6 +107,9 @@ void fm_trace_osd_frame(bool shooting)
     L.now = t;
     if (L.osd_frames++ == 0)
         fm_trace(FM_EV_BOOT, FM_TRACE_VERSION, 0);   /* first display frame of this power-on */
+#if !FM_XC_USB_DEBUG
+    (void)shooting;
+#else
     if (L.usb_debug && shooting) {
         uint64_t config = *ACTIVE_CONFIG;
         if (config >= 0x100000u && config < 0x20000000u) {        /* a DRAM pointer, the block is loaded */
@@ -103,6 +122,7 @@ void fm_trace_osd_frame(bool shooting)
             }
         }
     }
+#endif
 }
 
 /* ---- save watcher (measurement build) -----------------------------------------------------------------
@@ -185,14 +205,21 @@ void fm_save_watch(void)
  * shot, and once ~0.46 s after the last JPEG encode (USB trace). After a still, the card counts as quiet once
  * a slot's count has changed after the last still step and then stayed put for FM_CARD_SETTLE_MS (a RAW and
  * a JPEG are two files); with no change at all, after FM_CARD_QUIET_SECONDS as before. */
+#if FM_XC_CARD_GUARD
 #define SLOT_FREE(s) (*(const volatile uint32_t *)(uintptr_t)(0x2528000u + 0x68u * (s) + 0x60u))
 static uint32_t seen_free[2];
 uint64_t fm_card_free_changed;                 /* ticks of the last change seen (the emulator sets it) */
 static uint64_t saved_for;                     /* still_last of the window the signal already ended */
+static uint64_t saved_changed;                 /* fm_card_free_changed when that window was closed */
 uint32_t fm_card_saves;                        /* still windows ended by the signal (not the cap) */
+#endif
 
 bool fm_card_busy_at(uint64_t now)
 {
+#if !FM_XC_CARD_GUARD
+    (void)now;
+    return false;                              /* no card guard on this target (fm_target.h) */
+#else
     if (fm_xc_live_trace) {                         /* sampled on every call, during a still too: a RAW */
         uint32_t a = SLOT_FREE(0), b = SLOT_FREE(1);   /* written meanwhile is not taken for the JPEG */
         if (a != seen_free[0] || b != seen_free[1]) {
@@ -205,16 +232,26 @@ bool fm_card_busy_at(uint64_t now)
     if (L.still_depth)
         return true;
     uint64_t last = L.still_last;
+    uint64_t changed = fm_card_free_changed;
+    /* A file landing AFTER the window closed re-opens it. A RAW and a JPEG are two closes, and they can be
+     * further apart than the settle: measured on an X-E5 (2026-12-08), CARD_FREE 19.948 -> CARD_SAVED
+     * 20.954 -> CARD_FREE again 21.205, so the guard released 0.25 s before the second file. Without this
+     * the window stays latched (last == saved_for) and a deferred write starts while the second file is
+     * still being written. Keyed off the value, not off the sampling above, so it holds wherever the
+     * change comes from. */
+    if (saved_for && changed != saved_changed)
+        saved_for = 0;
     if (!last || last == saved_for || now - last >= rate() * FM_CARD_QUIET_SECONDS)
         return false;
-    uint64_t changed = fm_card_free_changed;
     if (changed > last && now - changed >= rate() / 1000u * FM_CARD_SETTLE_MS) {
-        saved_for = last;                           /* done until the next still step */
+        saved_for = last;                           /* done until the next file or still step */
+        saved_changed = changed;
         ++fm_card_saves;
         fm_trace(FM_EV_CARD_SAVED, (uint32_t)((now - last) / (rate() / 1000u)), 0);
         return false;
     }
     return true;
+#endif
 }
 
 bool fm_card_busy(void)
@@ -246,13 +283,16 @@ bool fm_card_skip(unsigned job)
     return true;
 }
 
+#if FM_XC_CARD_GUARD
 /* Stock UI words (symbols.tsv 0x25f4f18): current mode (3 REC, 4 PLAY) and the pending request (0 = none). */
 #define UI_MODE_NOW  (*(const volatile uint32_t *)0x025f4f18u)
 #define UI_PENDING   (*(const volatile uint32_t *)0x025f4f24u)
 enum { UI_PLAY = 4 };
+#endif
 
 void fm_card_flush(void)
 {
+#if FM_XC_CARD_GUARD
     /* Not in playback (it reads photos off the card as you browse) and not mid screen change: the postponed
      * writes wait for the next key in shooting mode or the menu. */
     if (!L.deferred || fm_card_busy() || UI_MODE_NOW == UI_PLAY || UI_PENDING)
@@ -265,6 +305,7 @@ void fm_card_flush(void)
             fm_card_job(job);
         }
     }
+#endif
 }
 
 /* ---- traced file wrappers ---------------------------------------------------------------------------- */

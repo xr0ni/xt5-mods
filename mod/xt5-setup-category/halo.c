@@ -5,8 +5,11 @@
  * halo in linear light, and composites only the lit tiles, so the cost follows the lit area, not the
  * 40 MP frame.
  *
- * Memory: the plane is uncached, so the reduced-resolution workspace and the 68 KB tables live in the
- * mod's BSS (the arena the core zero-maps). To bound that BSS on any aspect ratio, the cell is forced
+ * Memory: the plane is uncached, so the reduced-resolution workspace and the 68 KB tables live in cached
+ * RAM: one 200 KB block from the firmware heap (malloc 0x15e1c58, as smp_pool.c and lutfilm.c), taken
+ * once from the input task the first time HALATION is on (fm_halo_reserve), because the mod region has
+ * no room for it. Without the block (heap short, or not normal cacheable memory) a shot gets no glow
+ * (fm_halo_status 6) and nothing else changes. To bound the workspace on any aspect ratio, the cell is forced
  * to the coarsest (reduction 64) and the glow's pixel size is preserved through config.scale; a plane
  * that would still exceed MAX_CELLS is skipped (no glow, never an overflow). The cubic B-spline
  * compositing hides the coarse cell grid.
@@ -46,23 +49,63 @@ static const struct { unsigned char strength, color, size, red; } presets[] = {
 
 /* The library's tables (~68 KB, built once per preset) and four planes, or the cine map over the same
  * 200 KB: the map is 68,908 cells (137,816 bytes) at 7728 x 5152, so no RAM of its own. */
-static union {
+union halo_block {
     struct {
         struct x70_halo_tables tables;
         unsigned short plane[4][MAX_CELLS];
     } lib;
     uint16_t cine_map[1];
-} halo_mem __attribute__((aligned(8)));
-#define tables (halo_mem.lib.tables)
-enum { CINE_MAP_CELLS = sizeof halo_mem / sizeof(uint16_t) };
-static unsigned int columns_row[MAX_COLUMNS];
-static const struct x70_halo_workspace workspace = {
-    {halo_mem.lib.plane[0], halo_mem.lib.plane[1], halo_mem.lib.plane[2], halo_mem.lib.plane[3]}, MAX_CELLS,
-    columns_row, MAX_COLUMNS,
 };
+union halo_block *fm_halo_mem;                      /* heap block (fm_halo_reserve); the emulator sets it */
+#define halo_mem (*fm_halo_mem)
+#define tables (halo_mem.lib.tables)
+enum { CINE_MAP_CELLS = sizeof(union halo_block) / sizeof(uint16_t) };
+static unsigned int columns_row[MAX_COLUMNS];
+static struct x70_halo_workspace workspace;       /* planes point into the heap block (set_workspace) */
+
+static void set_workspace(void)
+{
+    for (unsigned i = 0; i < 4; ++i)
+        workspace.plane[i] = halo_mem.lib.plane[i];
+    workspace.cells = MAX_CELLS;
+    workspace.columns = columns_row;
+    workspace.column_capacity = MAX_COLUMNS;
+}
+
+/* Input task (xcape.c), ~10 times a second: the first time HALATION is on, take the block. One attempt per
+ * power-on; malloc's entry words and the block's attributes are checked first, as in smp_pool.c. */
+typedef void *(*malloc_fn)(uint64_t);
+#define MALLOC ((malloc_fn)0x15e1c58ul)
+static uint64_t at_par(uintptr_t va)
+{
+    uint64_t par;
+    __asm__ volatile("at s1e1w, %1\n\tisb\n\tmrs %0, par_el1" : "=r"(par) : "r"(va) : "memory");
+    return par;
+}
+void fm_halo_reserve(void)
+{
+    static int tried;
+    if (fm_halo_mem || tried || !fm_item_value(FM_ITEM_HALO))
+        return;
+    tried = 1;
+    const volatile uint32_t *entry = (const volatile uint32_t *)(uintptr_t)0x15e1c58u;
+    if ((at_par(0x15e1c58u) & 1) || entry[0] != 0xb0003282u || entry[1] != 0xaa0003e1u)
+        return;
+    uint8_t *block = MALLOC(sizeof(union halo_block) + 64);
+    if (!block)
+        return;
+    block = (uint8_t *)(((uintptr_t)block + 63) & ~(uintptr_t)63);
+    for (uintptr_t p = (uintptr_t)block & ~(uintptr_t)4095; p < (uintptr_t)block + sizeof(union halo_block); p += 4096) {
+        uint64_t par = at_par(p);
+        if ((par & 1) || (par >> 56) != 0xff)
+            return;                               /* not normal cacheable RAM: leaked, never used */
+    }
+    fm_halo_mem = (union halo_block *)block;
+}
 static unsigned built_preset;                    /* value the tables were built for, 0 none */
 
-uint32_t fm_halo_status;                          /* last shot: 0 drawn, 1 off, 2 geometry, 3 prepare, 4 too big, 5 process */
+uint32_t fm_halo_status;                          /* last shot: 0 drawn, 1 off, 2 geometry, 3 prepare, 4 too big, 5 process,
+                                                   * 6 no memory (heap block not taken) */
 uint32_t fm_halo_cells, fm_halo_lit;              /* for DIAG.TXT */
 
 static uint64_t timer_now(void)
@@ -192,6 +235,10 @@ void fm_halation_apply(const void *descriptor)
     fm_halo_status = 2;
     if (!data || ((uintptr_t)data & 7) || (pitch & 7) || (bytes & 7) || pitch < bytes || height < 64 || bytes / 2 > 8192)
         return;
+    fm_halo_status = 6;
+    if (!fm_halo_mem)
+        return;
+    set_workspace();
     if (presets[value - 1].red) {
         cine_apply(data, bytes / 2, height, pitch, presets[value - 1].red);
         return;

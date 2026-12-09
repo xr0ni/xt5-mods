@@ -18,6 +18,14 @@
 #include <stdint.h>
 #include "scratch.h"
 #include "trace.h"
+#include "fm_target.h"
+
+/* FM_XC_PLANE_ALIAS (fm_target.h): on for the X-T5 4.31, where the view's checks were worked out and measured.
+ * Off: there is no cached view; effects read the plane uncached, as with FUJIMOD\NOALIAS.TXT on the X-T5. */
+#ifndef FM_XC_PLANE_ALIAS
+#define FM_XC_PLANE_ALIAS 1
+#endif
+#if FM_XC_PLANE_ALIAS
 
 extern volatile uint32_t fm_xc_live;   /* xcape.c: 0 in the emulator (no MMU to alias) */
 
@@ -214,3 +222,22 @@ void fm_plane_alias_end(void)
     __asm__ volatile("dsb sy" ::: "memory");
     fm_trace(FM_EV_ALIAS_END, (uint32_t)((hi - lo) >> 10), 0);
 }
+#else  /* !FM_XC_PLANE_ALIAS */
+volatile uint32_t fm_alias_off = 1;
+uint32_t fm_alias_status = 0xff, fm_alias_shots, fm_alias_fallbacks;
+
+void fm_plane_alias_begin(const void *descriptor)
+{
+    (void)descriptor;
+}
+
+void fm_plane_alias_end(void)
+{
+}
+
+const volatile void *fm_plane_alias_of(const volatile void *src, uint32_t bytes)
+{
+    (void)src, (void)bytes;
+    return 0;
+}
+#endif

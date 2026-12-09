@@ -7,7 +7,7 @@
 /* The MOD MENU table. The SD card image builder (README.md) reads fm_items from
  * the linked region to build the page and one leaf per item, so this layout is fixed: 24-byte
  * items, 16-byte choices. */
-enum { FM_MAX_ITEMS = 19, FM_MAX_CHOICES = 9 };   /* total items across all sub-categories (buffer bound) */
+enum { FM_MAX_ITEMS = 20, FM_MAX_CHOICES = 9 };   /* total items across all sub-categories (buffer bound) */
 
 struct fm_choice {
     uint16_t stock;                /* stock text id, or 0 for text */

@@ -9,10 +9,10 @@
  * repaint during a save), so it may hold still while the camera is not refreshing the display. */
 #include "osd.h"
 #include "credits_font.h"
+#include "fm_target.h"
 #include "trace.h"
 
 extern const volatile unsigned char menu_cursor[];
-enum { CURSOR_ACTIVE = 0x1ab8 };
 
 #define CREDITS_TEXT   "MODS"
 #define CREDITS_VER    "V1.3"              /* small line beneath; "" to drop it */
@@ -127,7 +127,7 @@ static void spinner(const struct fm_osd *osd, int x, int y, unsigned size, unsig
 
 void fm_credits_draw(const struct fm_osd *osd)
 {
-    if (*(const volatile uint32_t *)(menu_cursor + CURSOR_ACTIVE))
+    if (*(const volatile uint32_t *)(menu_cursor + FM_MENU_OPEN_OFFSET))
         return;                                  /* MENU open: hide the credit */
     const struct cfont main = {(const unsigned long long *)credits_main_rows, credits_main_w, credits_main_h};
     const struct cfont small = {(const unsigned long long *)credits_small_rows, credits_small_w, credits_small_h};

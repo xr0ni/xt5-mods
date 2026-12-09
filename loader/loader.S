@@ -16,20 +16,7 @@
  * call, it tail-calls the mod's lookup. Word table: {u32 count, u32 pad}, then {u64 address,
  * u32 old, u32 new} per word. */
 
-.equ MAPPER,          0x014c9a18
-.equ DCACHE_CLEAN,    0x014c97ac
-.equ ICACHE_SYNC,     0x0005b890
-.equ CURSOR_ACTIVE,   0x023ac1d0      /* menu_cursor 0x23aa718 + 0x1ab8 */
-.equ CAVE_PAGE,       0x015ed000
-.equ FLAGS_RWX,       7
-.equ REGION,          0x01b98000      /* target card_region */
-.equ REGION_SIZE,     0x7000
-.equ WORDS,           0x0199df40      /* card builder; after the menu tables (v7) */
-.equ CARD_BSS,        0x0199e000      /* target card_bss 0x199e000..0x199fbc0: two pages */
-.equ CARD_BSS_MAP,    0x2000
-.equ ARENA,           0x01b76000      /* mod data arena: APP_A zero run, unreferenced (checked) */
-.equ ARENA_SIZE,      0x3000
-.equ MODE_FUNC_NEXT,  0x01307944      /* ui_commit_pending_frame_mode + 4 (after the replayed STP prologue) */
+.include "target.inc"                /* loader/targets/<target>.inc, copied by build_loader.sh */
 .global REGION, REGION_SIZE, WORDS, CARD_BSS, CARD_BSS_MAP, ARENA, ARENA_SIZE
 .global mode_entry
 
@@ -87,6 +74,7 @@ lookup_entry:                          /* replaces `mov w4, w0` at menu_registry
 mode_entry:                            /* replaces `stp x29, x30, [sp, #-0x20]!` at ui_commit_pending_frame_mode */
     stp x29, x30, [sp, #-0x20]!        /* our frame (holds the firmware return address across the load calls) */
     mov x29, sp
+    MODE_GATE 2f                       /* target.inc: X-E5 waits for REC; X-T5 none */
     ldr w16, loaded
     cbnz w16, 1f                       /* stage 1 already done -> go to the stage-2 load */
     bl load                            /* stage 1: map card_region RWX + install the core word table */
@@ -97,7 +85,7 @@ mode_entry:                            /* replaces `stp x29, x30, [sp, #-0x20]!`
     ldr x16, =mod_lookup
     blr x16
 2:  ldp x29, x30, [sp], #0x20          /* restore the firmware return address */
-    stp x29, x30, [sp, #-0x20]!        /* replay the stock prologue */
+    MODE_PROLOGUE                      /* replay the stock prologue (target.inc) */
     ldr x16, =MODE_FUNC_NEXT
     br x16
 

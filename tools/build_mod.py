@@ -186,6 +186,10 @@ def compile_libs(libs, includes, out_dir):
     return objects, inc_dirs
 
 
+def emulator_only():
+    return os.environ.get("XCAPE_EMU_OSD", "").lower() in ("1", "true", "yes", "on")
+
+
 def compile_objects(mod_dir, flags, includes, out_dir):
     meta = json.loads((mod_dir / "mod.json").read_text())
     arch_flags = (meta.get("flags", "") + " "
@@ -195,12 +199,16 @@ def compile_objects(mod_dir, flags, includes, out_dir):
     file_flags = meta.get("file_flags", {}) or {}
     # On-card DIAG/ATLAS/RBANK diagnostic subsystem: off by default (clean release), on with env XCAPE_DIAG=1.
     diag_flag = "-DFM_DIAG=1" if os.environ.get("XCAPE_DIAG", "").lower() in ("1", "true", "yes", "on") else "-DFM_DIAG=0"
+    # Emulator-only OSD drawing (osd.c FM_EMU_OSD), on with env XCAPE_EMU_OSD=1: never for a camera's SD card.
+    if emulator_only():
+        diag_flag += " -DFM_EMU_OSD=1"
+    diag_flag = diag_flag.split()
     objects = []
     for source in meta["sources"]:
         src = mod_dir / source
         obj = out_dir / (Path(source).stem + ".o")
         extra = file_flags.get(source, "").split()
-        run([tool("clang"), *COMPILE_FLAGS, *arch_flags, diag_flag, *extra,
+        run([tool("clang"), *COMPILE_FLAGS, *arch_flags, *diag_flag, *extra,
              *(arg for inc in includes for arg in ("-I", str(inc))),
              "-c", str(src), "-o", str(obj)])
         objects.append(obj)
@@ -383,12 +391,14 @@ def main():
     args = ap.parse_args()
 
     base, capacity = (int(x, 16) for x in args.region.split(":"))
-    if base % 0x4000 or capacity <= 0:
-        raise SystemExit("AArch64 arena base must be 16 KiB aligned")
+    # Image mode: 16 KiB (a RAM arena). Card mode: 16 bytes, like x70view's card_region contract (the
+    # X-E5 1.12 card region is 0x03108380, a 16-byte-aligned slice of an unused routine).
+    if base % (0x10 if args.mode == "card" else 0x4000) or capacity <= 0:
+        raise SystemExit("AArch64 region base must be 16 KiB aligned (image) or 16-byte aligned (card)")
     firmware = args.firmware.read_bytes()
     rows = read_ledger(args.target_dir / "symbols.tsv")
     vendored_include = Path(__file__).resolve().parent.parent / "toolchain" / "include"
-    includes = [args.mod, vendored_include]
+    includes = [args.mod, args.target_dir, vendored_include]   # target_dir: fm_target.h
     if args.color_include:
         includes.append(args.color_include)
 
@@ -429,6 +439,7 @@ def main():
 
     manifest = dict(
         target=args.target_name, mode=args.mode, arch="aarch64", abi="aapcs64-lp64-le",
+        **({"emulator_only": True} if emulator_only() else {}),
         hook_record_version=2,
         region=dict(address=hex(base), size=hex(capacity), used=hex(used), alignment=0x4000),
         regions=[dict(address=hex(base), size=len(image), file="region.bin", sha256=sha(image))],

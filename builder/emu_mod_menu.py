@@ -104,6 +104,21 @@ def main():
             pass                                      # already mapped by an earlier region
     uc.mem_map(0x257C000, 0x2000)   # dot-LCD body-state cache (shutter/aperture/ISO/frames) for live_rd
     uc.mem_map(0x25BC000, 0x2000)   # body-state mirror (exposure mode/comp/metering) for live_rd
+    # OPEN GATE (og_words.c): the display-rect hook calls two stock live-view helpers. The emulator maps
+    # their pages but has no code there, so stub them: row_to_readout does nothing, readout_aspect fills the
+    # output pair with (2, 3) -- the 3:2 aspect the real function returns for a patched readout. That makes
+    # the hook take its override path here instead of faulting, so the emulator exercises it.
+    for page in (0x2EBD000, 0x2EC0000):
+        try:
+            uc.mem_map(page, 0x1000)
+        except UcError:
+            pass
+    uc.mem_write(0x2EBDAD0, struct.pack('<I', 0xD65F03C0))                 # row_to_readout: ret
+    uc.mem_write(0x2EC06DC, struct.pack('<4I',                            # readout_aspect(w0, x1):
+                                        0x52800042,                        #   mov w2, #2
+                                        0x79000022,                        #   strh w2, [x1]
+                                        0x52800062,                        #   mov w2, #3
+                                        0xD65F03C0))                       #   ret
     for k in range(13):
         uc.mem_write(0xBC35F8 + k * 0x42, '?MSG_PLACEHOLDER'.encode('utf-16le'))
     uc.mem_map(CURSOR & ~0xFFF, 0x3000)
@@ -130,9 +145,239 @@ def main():
     lookup = sym['menu_registry_lookup'][0]            # the mod's override (the loader is linked to it)
     if core_dir:
         lookup = core_load_check(uc, call, card, mod_dir, core_dir, patches, cursor)
+        if 'fm_halo_mem' in sym:                    # HALATION's block: the camera takes it from the heap (halo.c)
+            HALO_HEAP = 0x7D000000
+            uc.mem_map(HALO_HEAP, 0x40000)
+            uc.mem_write(sym['fm_halo_mem'][0], struct.pack('<Q', HALO_HEAP))
+
+    # OPEN GATE 3:2 label (og_label.c). Its four sites are section 6 / the icon table, which ffboot.bin
+    # does not carry, so the emulator supplies his 4.31 stock words there; the GVFF resources ARE in the
+    # image, so build_icons() runs for real and must reproduce his 2252 / 2236 byte icons.
+    if all(k in sym for k in ('fm_og_label_set', 'open_gate_crop_index', 'og_icon_shoot', 'og_icon_q')):
+        for pg, n in ((0x58C000, 0x1000),             # the icon table
+                      (0x58E000, 0x1000), (0x597000, 0x1000),   # the two row words we repoint
+                      (0x5DB000, 0x2000), (0x5DF000, 0x2000), (0x5A2000, 0x1000),   # the stock GVFF resources
+                      (0x992000, 0x2000), (0x98F000, 0x2000),
+                      (0x4EBB000, 0x1000), (0x4EC4000, 0x1000),  # crop-index getter, movie-size test
+                      (0x5186000, 0x1000), (0x5189000, 0x1000),  # LCD / EVF shooting panels
+                      (0x5B000, 0x1000)):                        # FM_ICACHE_SYNC_ADDR
+            try:
+                uc.mem_map(pg, n)
+            except UcError:
+                pass
+            # a lean card blanks section 1 (the camera reloads it from flash): read the stock firmware
+            src = open(os.environ['EMU_STOCK_FFBOOT'], 'rb').read() if os.environ.get('EMU_STOCK_FFBOOT') else ff
+            uc.mem_write(pg, src[pg:pg + n])
+        for stub in (0x14C9A18, 0x14C9780):          # FM_MAPPER_ADDR (ok), FM_DCACHE_CLEAN_ADDR
+            uc.mem_write(stub, struct.pack('<2I', 0x52800000, RET))   # mov w0,#0; ret
+        uc.mem_write(0x5B890, struct.pack('<I', RET))                 # FM_ICACHE_SYNC_ADDR
+        uc.mem_write(0x4EBB834, struct.pack('<I', 0xA9BF7BFD))        # his 4.31 words: the setup check
+        uc.mem_write(0x4EBB83C, struct.pack('<I', 0x5280B1C0))
+        uc.mem_write(0x4EC4518, struct.pack('<I', 0xA9BE7BFD))
+        uc.mem_write(0x4EC4528, struct.pack('<I', 0x5280C6A0))
+        SITES = ((0x51864BC, 0x97F4D4DE), (0x5189960, 0x97F4C7B5),
+                 (0x58EA28, 0x005DBF20), (0x5975A8, 0x0098FF98),
+                 (0x58E9E8, 0x005DFA38))
+        for site, word in SITES:
+            uc.mem_write(site, struct.pack('<I', word))
+        uc.mem_write(sym['fm_og4k_on'][0], struct.pack('<I', 1))      # the label rides on OPEN GATE 4K
+        if 'fm_xc_live' in sym:                                       # no card to write OGLBL.TXT to
+            uc.mem_write(sym['fm_xc_live'][0], struct.pack('<I', 0))
+        crop = sym['open_gate_crop_index'][0]
+
+        # FIRST: with section 6 not loaded (its stock helper words read 0), the icon half must still land
+        # -- that is the whole point of the split, since the shooting panel builds its sprites before any
+        # menu interaction can run. The crop BLs must stay stock.
+        uc.mem_write(0x4EBB834, struct.pack('<I', 0))
+        uc.mem_write(0x4EC4518, struct.pack('<I', 0))
+        assert call(sym['fm_og_label_set'][0], 1) == 0, 'without section 6 the set is partial'
+        assert struct.unpack('<I', uc.mem_read(0x58EA28, 4))[0] == sym['og_icon_shoot'][0], \
+            'the icon word must land with no section 6'
+        assert struct.unpack('<I', uc.mem_read(0x51864BC, 4))[0] == 0x97F4D4DE, 'a BL must not land early'
+        assert struct.unpack('<I', uc.mem_read(sym['fm_og_label_applied'][0], 4))[0] == 2, 'icons only'
+        uc.mem_write(0x4EBB834, struct.pack('<I', 0xA9BF7BFD))       # section 6 arrives
+        uc.mem_write(0x4EC4518, struct.pack('<I', 0xA9BE7BFD))
+        assert call(sym['fm_og_label_set'][0], 1) == 1, 'fm_og_label_set(1) refused'
+        assert struct.unpack('<I', uc.mem_read(sym['fm_og_label_applied'][0], 4))[0] == 4, 'all four applied'
+
+        def blw(site):                                # decode a BL back to its target
+            w = struct.unpack('<I', uc.mem_read(site, 4))[0]
+            assert w >> 26 == 0x25, hex(w)
+            d = w & 0x03FFFFFF
+            if d & 0x02000000:
+                d -= 0x04000000
+            return site + d * 4
+
+        assert blw(0x51864BC) == crop and blw(0x5189960) == crop, 'crop BLs do not reach open_gate_crop_index'
+        assert struct.unpack('<I', uc.mem_read(0x58EA28, 4))[0] == sym['og_icon_shoot'][0], 'shoot icon row'
+        assert struct.unpack('<I', uc.mem_read(0x5975A8, 4))[0] == sym['og_icon_q'][0], 'Q icon row'
+        sizes = struct.unpack('<3I', uc.mem_read(sym['fm_og_label_icon_bytes'][0], 12))
+        assert sizes == (2252, 2236, 3112), f'icon sizes {sizes}'
+        # the crop text: the stock getter answers 6 and the size is 4K HQ -> the panel draws no crop text
+        uc.mem_write(0x4EBB834, struct.pack('<2I', 0x528000C0, RET))   # mov w0,#6; ret
+        uc.mem_write(0x4EC4518, struct.pack('<2I', 0x52800020, RET))   # mov w0,#1; ret
+        assert call(crop) == 0, 'the 4K HQ crop index must be suppressed'
+        assert struct.unpack('<I', uc.mem_read(sym['fm_og_label_hidden'][0], 4))[0] == 1, 'hidden counter'
+        assert call(sym['fm_og_label_set'][0], 0) == 1, 'fm_og_label_set(0) refused'
+        for site, word in SITES:
+            assert struct.unpack('<I', uc.mem_read(site, 4))[0] == word, f'0x{site:x} not restored'
+        # The label follows OPEN GATE 4K and nothing else: poll() is the only driver, so turning the
+        # capture patch off must revert the label by itself, and turning it on must bring it back.
+        uc.mem_write(sym['fm_og4k_on'][0], struct.pack('<I', 0))
+        call(sym['fm_og_label_poll'][0])
+        for site, word in SITES:
+            assert struct.unpack('<I', uc.mem_read(site, 4))[0] == word, f'0x{site:x} not reverted by poll'
+        assert struct.unpack('<I', uc.mem_read(sym['fm_og_label_on'][0], 4))[0] == 0, 'label still on'
+        uc.mem_write(sym['fm_og4k_on'][0], struct.pack('<I', 1))
+        call(sym['fm_og_label_poll'][0])
+        assert struct.unpack('<I', uc.mem_read(sym['fm_og_label_applied'][0], 4))[0] == 4, 'poll did not reapply'
+        assert struct.unpack('<I', uc.mem_read(sym['fm_og_label_on'][0], 4))[0] == 1, 'label not on'
+        # fail-closed: one foreign word and nothing at all is written
+        before = struct.unpack('<I', uc.mem_read(0x51864BC, 4))[0]
+        uc.mem_write(0x5189960, struct.pack('<I', 0xDEADBEEF))
+        assert call(sym['fm_og_label_set'][0], 1) == 0, 'a foreign word must refuse the table'
+        assert struct.unpack('<I', uc.mem_read(0x51864BC, 4))[0] == before, 'refused set wrote anyway'
+        assert struct.unpack('<I', uc.mem_read(sym['fm_og_label_fault_site'][0], 4))[0] == 0x5189960, 'fault site'
+        uc.mem_write(0x5189960, struct.pack('<I', 0x97F4C7B5))
+        uc.mem_write(sym['fm_og4k_on'][0], struct.pack('<I', 0))       # restore: OPEN GATE 4K off
+        call(sym['fm_og_label_poll'][0])                                # ...and the label with it
+        print('open gate label ok: 5 words, follows OPEN GATE 4K, icons %d + %d + %d B' % sizes)
+
+    # OPEN GATE (og_words.c): one switch, 38 words -- the 37 capture words and the 6.2K container height
+    # cell. Section 5 (0x28eb000..0x37a6000) holds 36 of them and is not in the emulator yet, so seed every
+    # word with its stock value and give the rect hook's helpers theirs for the duration of the test.
+    if 'fm_og4k_set' in sym:
+        _base, _size = sym['og4k']
+        assert _size == 38 * 12, _size
+        _words = []
+        for _i in range(38):
+            _a, _s, _p = struct.unpack('<3I', uc.mem_read(_base + _i * 12, 12))
+            _words.append((_a, _s))
+        for a, stock in _words:                      # every word stock, so the fail-closed check passes
+            pg = a & ~0xFFF
+            try:
+                uc.mem_map(pg, 0x1000)               # zeros; the stock word below is what matters
+            except UcError:
+                pass
+            uc.mem_write(a, struct.pack('<I', stock))
+        for _at, _w in ((0x015778A0, 0xAA0003E3), (0x02EBDAD0, 0x90002622), (0x02EC06DC, 0x7100241F)):
+            try:
+                uc.mem_map(_at & ~0xFFF, 0x1000)     # the rect hook's helpers, checked before it writes
+            except UcError:
+                pass
+            uc.mem_write(_at, struct.pack('<I', _w))
+        cell, reread = 0x01ACF2D0, 0x03381F90
+        assert struct.unpack('<I', uc.mem_read(cell, 4))[0] == 3510, 'stock 6.2K cell'
+        assert call(sym['fm_og4k_set'][0], 1) == 1, 'open gate refused (fault %s word %s)' % (
+            hex(struct.unpack('<I', uc.mem_read(sym['fm_og4k_fault_site'][0], 4))[0]),
+            hex(struct.unpack('<I', uc.mem_read(sym['fm_og4k_fault_word'][0], 4))[0]))
+        assert struct.unpack('<I', uc.mem_read(cell, 4))[0] == 4160, 'the 6.2K cell must come with open gate'
+        assert struct.unpack('<I', uc.mem_read(reread, 4))[0] == 0x10401860, 'the readout height must be patched'
+        assert struct.unpack('<I', uc.mem_read(sym['fm_og6k_on'][0], 4))[0] == 1, '6K flag mirrors open gate'
+        # the 6.2K icon becomes [6.2K]3:2 with the same single switch
+        if 'fm_og_label_poll' in sym and 'og_icon_62k' in sym:
+            call(sym['fm_og_label_poll'][0])
+            assert struct.unpack('<I', uc.mem_read(0x58E9E8, 4))[0] == sym['og_icon_62k'][0], \
+                'the 6.2K icon must become 3:2 with open gate on'
+            assert struct.unpack('<I', uc.mem_read(sym['fm_og_label_applied'][0], 4))[0] == 5, 'five words'
+        assert call(sym['fm_og4k_set'][0], 0) == 1, 'open gate off refused'
+        assert struct.unpack('<I', uc.mem_read(cell, 4))[0] == 3510, 'the 6.2K cell must revert with open gate'
+        assert struct.unpack('<I', uc.mem_read(reread, 4))[0] == 0x0DB81860, 'readout height not restored'
+        assert struct.unpack('<I', uc.mem_read(sym['fm_og6k_on'][0], 4))[0] == 0, '6K flag must clear'
+        if 'fm_og_label_poll' in sym and 'og_icon_62k' in sym:
+            call(sym['fm_og_label_poll'][0])
+            assert struct.unpack('<I', uc.mem_read(0x58E9E8, 4))[0] == 0x005DFA38, \
+                'the 6.2K icon must go back to stock'
+        print('open gate ok: one switch, 38 words, 6.2K cell 3510 -> 4160, all reverts')
+
+    # The DISP rect hook (fm_og4k_rect). The stock picker's answer decides which plane the rect is for:
+    # column 2 = 960x640 (standby, w2 == 0), column 6 = 960x540 (recording) where column 1 is the 1.19x
+    # stretch until the buffer catches up -> OG_LV_SETTLE. The hook must never do card I/O on this path.
+    if 'fm_og4k_rect' in sym:
+        for pg, n in ((0x3381000, 0x1000), (0x4AB7000, 0x1000), (0x4BA0000, 0x1000)):
+            try:
+                uc.mem_map(pg, n)
+            except UcError:
+                pass
+        PICK = 0x015778A0
+        uc.mem_write(0x02EBDAD0, struct.pack('<I', RET))                # row_to_readout: ret
+
+        def poke(addr, *words):                                         # code write + invalidate the TB
+            uc.mem_write(addr, struct.pack('<%dI' % len(words), *words))
+            try:
+                uc.ctl_flush_tb()                                       # Unicorn caches translations;
+            except Exception:                                           # rewriting code needs this
+                uc.ctl_remove_cache(addr, addr + 4 * len(words))
+
+        def aspect_fn(w0, w2):                                          # readout_aspect -> (w0, w2)
+            poke(0x02EC06DC, w0, w2, 0xB9000022, RET)
+
+        def pick(col):                                                  # the stock picker's answer
+            poke(PICK, 0x52800000 | (col << 5), RET)
+
+        pick(2)
+        aspect_fn(0x52800042, 0x72A00062)                               # movz w2,#2 / movk w2,#3 -> (2,3)
+        uc.mem_write(0x03381F90, struct.pack('<I', 0x10401860))         # open gate sentinel
+        uc.mem_write(0x04AB717C, struct.pack('<I', 1))                  # driver running
+        uc.mem_write(0x04AB70A0, struct.pack('<I', 0x0D))               # profile: 4K HQ
+        uc.mem_write(0x04BA0F78, struct.pack('<I', 100))                # active row in the band
+        aspect = 0x7E000000
+        uc.mem_map(aspect, 0x1000)
+        uc.mem_write(aspect, struct.pack('<2H', 9, 16))                 # a 16:9 request
+        rect = sym['fm_og4k_rect'][0]
+
+        def settle(n=64):                                               # n consecutive frames, same row
+            for _ in range(n):
+                call(rect, aspect, 0, 1)
+
+        # w2 == 0 is the standby plane: answer 3:2 immediately.
+        assert call(rect, aspect, 0, 0) == 1, 'standby (column 2) must take the 3:2 rect at once'
+        # w2 != 0 is the recording plane: wait for the buffer to follow the row.
+        pick(6)                                                         # what the stock picker answers there
+        assert call(rect, aspect, 0, 1) == 6, 'column 6 must stay stock until the buffer catches up'
+        settle(70)
+        assert call(rect, aspect, 0, 1) == 1, 'column 6 must take 3:2 once the row has settled'
+        # 6.2K must stay stock: its live-view buffer is 16:9, so the 3:2 rect would only stretch it.
+        uc.mem_write(sym['fm_og6k_on'][0], struct.pack('<I', 1))
+        uc.mem_write(0x04AB70A0, struct.pack('<I', 0x0F))
+        pick(2)
+        assert call(rect, aspect, 0, 0) == 2, '6.2K standby live view must stay stock (16:9 buffer)'
+        pick(6)
+        assert call(rect, aspect, 0, 1) == 6, '6.2K recording live view must stay stock too'
+        uc.mem_write(sym['fm_og6k_on'][0], struct.pack('<I', 0))
+        uc.mem_write(0x04AB70A0, struct.pack('<I', 0x0D))
+        pick(2)                                                         # the guard branches fall through
+        # guards
+        uc.mem_write(0x03381F90, struct.pack('<I', 0x0DB81860))         # capture patch off
+        assert call(rect, aspect, 0, 0) == 2, 'no open gate -> stock'
+        uc.mem_write(0x03381F90, struct.pack('<I', 0x10401860))
+        uc.mem_write(0x04BA0F78, struct.pack('<I', 400))                # outside the band
+        assert call(rect, aspect, 0, 0) == 2, 'a row outside the band must stay stock'
+        uc.mem_write(0x04BA0F78, struct.pack('<I', 100))
+        uc.mem_write(aspect, struct.pack('<2H', 3, 2))                  # not a 16:9 request
+        assert call(rect, aspect, 0, 0) == 2, 'a non-16:9 request must stay stock'
+        uc.mem_write(aspect, struct.pack('<2H', 9, 16))
+        aspect_fn(0x52800082, 0x72A00062)                              # readout aspect (16, 9): not 3:2
+        assert call(rect, aspect, 0, 0) == 2, 'a 16:9 readout must stay stock'
+        aspect_fn(0x52800042, 0x72A00062)
+        uc.mem_write(0x04AB70A0, struct.pack('<I', 0x0D))
+
+        # The hook runs on the display task: it must never do blocking card I/O there. Point write_file at
+        # a trap and drive every branch; an I/O call would fault the test.
+        if 'write_file' in sym:
+            _wf = struct.unpack('<I', uc.mem_read(sym['write_file'][0], 4))[0]
+            poke(sym['write_file'][0], 0xD4200000)                     # brk #0
+            for _w2, _row, _prof in ((0, 100, 0x0D), (1, 100, 0x0D), (1, 207, 0x0F), (0, 400, 0x0F)):
+                uc.mem_write(0x04BA0F78, struct.pack('<I', _row))
+                uc.mem_write(0x04AB70A0, struct.pack('<I', _prof))
+                call(rect, aspect, 0, _w2)                              # must return, not fault
+            poke(sym['write_file'][0], _wf)                            # the menu path may write again
+            print('open gate rect ok: no card I/O on the display path')
+        print('open gate rect ok: column 2 immediate, column 6 after settle, guards stock')
+
     page = v7.v2.T_PAGE
-    items, cats = v8.items_of(open(os.path.join(mod_dir, 'region.bin'), 'rb').read(), mod_base, sym)
     records = sym['leaf_records'][0]
+    items, cats = v8.items_of(open(os.path.join(mod_dir, 'region.bin'), 'rb').read(), mod_base, sym)
 
     def record_text(i, k):                       # leaf_records[i][k] (per global item i)
         r = struct.unpack_from('<4Q', uc.mem_read(records + (i * (v8.MAX_CHOICES + 1) + k) * 0x60, 32))
@@ -307,7 +552,9 @@ def reload_check(uc, call, sym, patches, core_lookup):
     u32 = lambda name: word(sym[name][0])
     hooks = [w for w in patches['words'] if w['address'] != v7.LOOKUP_ENTRY]
     reloaded = [w for w in hooks if 0x28EB000 <= w['address'] < 0x3400000]
-    assert len(reloaded) == len(hooks) - 1, 'every hook but the OSD one is in section 5'
+    kept = [w for w in hooks if w not in reloaded]   # APP_A (section 4), never reloaded: OSD install, OPEN GATE rect
+    assert all(APP[0] <= w['address'] < APP[1] for w in kept) and len(kept) <= 2, \
+        'every hook but the OSD and OPEN GATE rect ones is in section 5'
     assert struct.unpack('<Q', uc.mem_read(sym['fm_core_rehook'][0], 8))[0], 'core wrote the rehook slot'
     target, row = sym['fm_osd_install'][0], 0x61100000
     uc.mem_write(0x1478DC8, struct.pack('<II', 0x52800540, RET))     # osd_install_plane stub

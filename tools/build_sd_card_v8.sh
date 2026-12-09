@@ -10,9 +10,13 @@ STOCK=${1:?STOCK_DIR}
 OUT=${2:?OUT_DIR}
 CORE="$REPO/build/core/xt5-core"
 MODS="$REPO/build/mod-sd/xt5-setup-category"
-LOOKUP=$(python -I -c "import json,sys; print([o['address'] for o in json.load(open(sys.argv[1]))['overrides'] if o['name']=='menu_registry_lookup'][0])" "$CORE/manifest.json")
+# Git Bash and WSL commonly ship only python3, so never hardcode `python` (see tools/build.sh, which
+# exports PYTHON). PYTHON overrides; otherwise take whatever is on PATH.
+PY="${PYTHON:-python3}"
+command -v "$PY" >/dev/null 2>&1 || PY=python
+LOOKUP=$("$PY" -I -c "import json,sys; print([o['address'] for o in json.load(open(sys.argv[1]))['overrides'] if o['name']=='menu_registry_lookup'][0])" "$CORE/manifest.json")
 # The loader is plain clang/ld.lld/llvm-objcopy (no x70view): run it in this shell, no WSL needed.
 MOD_LOOKUP=$LOOKUP bash "$REPO/loader/build_loader.sh"
-python -I -X utf8 "$REPO/builder/build_card_v8.py" "$STOCK" "$CORE" "$MODS" "$REPO/loader/loader.bin" "$OUT"
-python -I -X utf8 "$REPO/builder/build_xcape.py" "$MODS" "$OUT/FUJIMOD/XCAPE.BIN"
-"${UNICORN_PYTHON:-python}" -X utf8 "$REPO/builder/emu_mod_menu.py" "$OUT" "$MODS" "$CORE"
+"$PY" -I -X utf8 "$REPO/builder/build_card_v8.py" "$STOCK" "$CORE" "$MODS" "$REPO/loader/loader.bin" "$OUT"
+"$PY" -I -X utf8 "$REPO/builder/build_xcape.py" "$MODS" "$OUT/FUJIMOD/XCAPE.BIN"
+EMU_STOCK_FFBOOT="$STOCK/ffboot.bin" "${UNICORN_PYTHON:-$PY}" -X utf8 "$REPO/builder/emu_mod_menu.py" "$OUT" "$MODS" "$CORE"

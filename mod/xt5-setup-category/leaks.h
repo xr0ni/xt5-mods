@@ -17,6 +17,8 @@ enum { FM_ITEM_LUT = 17 };
 enum { FM_ITEM_LUTFILM = 18 };
 /* Input task, ~10 times a second (xcape.c): follows the LUT FILM row, keeps its words after the reload. */
 void fm_lutfilm_poll(void);
+/* OPEN GATE (og_words.c): 4K HQ and 6.2K, both 3:2. One item (19, IMAGE tab): the capture patch is shared. */
+enum { FM_ITEM_OG4K = 19 };
 
 /* TONE: VIGNETTE, HIGHLIGHT ROLLOFF, SPLIT TONING on the picture rectangle (tone.c). */
 void fm_tone_apply(const void *descriptor);

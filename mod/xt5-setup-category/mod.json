@@ -21,6 +21,8 @@
     "credits.c",
     "credits_font.generated.c",
     "still_probe.c",
+    "og_words.c",
+    "og_label.c",
     "leaks.c",
     "light_leaks.c",
     "nr.c",

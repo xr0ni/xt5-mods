@@ -20,6 +20,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "x70mod.h"
+#include "fm_target.h"
 #include "fm_color.h"
 #include "xpan.h"
 #include "leaks.h"
@@ -33,6 +34,13 @@ extern uint64_t still_exif_build(void *shot, void *info, void *buffer, uint64_t 
                                  uint64_t x6, uint64_t x7);
 extern int jpeg_profile_select(int kind, unsigned width, unsigned height, int format, int slot, int arg5,
                                void *limits, void *state, void *out);
+
+#ifndef FM_STILL_SETTINGS_GATE
+#define FM_STILL_SETTINGS_GATE 0                 /* still_probe.c */
+#endif
+#if FM_STILL_SETTINGS_GATE
+bool fm_settings_loaded(void);
+#endif
 
 volatile uint32_t fm_xpan_crops, fm_xpan_lookups, fm_xpan_letterboxes, fm_xpan_refused;
 volatile uint32_t fm_xpan_last[6];
@@ -113,7 +121,10 @@ static const uint16_t stock_sizes[3][2] = {{7728, 5152}, {5472, 3648}, {3888, 25
 
 /* jpeg_profile_select's first instruction (stp x29, x30, [sp, #-0x50]!). p6 stream code is loaded by
  * the OS from flash (card-fcb carries p6 zeroed), so the build cannot hash it: check it here. */
-#define LOOKUP_FIRST_WORD 0xa9bb7bfdu
+#ifndef FM_JPEG_PROFILE_FIRST_WORD
+#define FM_JPEG_PROFILE_FIRST_WORD 0xa9bb7bfdu    /* X-T5 4.31; other targets: fm_target.h */
+#endif
+#define LOOKUP_FIRST_WORD FM_JPEG_PROFILE_FIRST_WORD
 
 /* Plane descriptor words (48 bytes; research-still-plane-hook.md section 2, camera probe run 1). */
 enum { D_ADDR_LO = 2, D_ADDR_HI = 3, D_SIZE = 6, D_PITCH = 8, D_BYTES = 9, D_HEIGHT = 10, D_FLAGS = 11, D_WORDS = 12 };
@@ -295,10 +306,16 @@ bool fm_xpan_plane_ok(const void *plane)
 
 /* The shot's main plane descriptor: S+0x39b8 == 1 ? S+0x30c8 : S+0x2ee8 (still_compress and step 0x26
  * pick the same slot; research-still-plane-hook.md section 2, VERIFIED). */
+#ifndef FM_STILL_PLANE_SELECT_OFFSET
+#define FM_STILL_PLANE_SELECT_OFFSET 0x39b8      /* X-T5 4.31; other targets: fm_target.h */
+#define FM_STILL_PLANE_ALT_OFFSET    0x30c8
+#define FM_STILL_PLANE_MAIN_OFFSET   0x2ee8
+#endif
 static const volatile uint32_t *main_plane(const void *shot)
 {
     const volatile uint8_t *s = shot;
-    return (const volatile uint32_t *)(s + (*(const volatile uint32_t *)(s + 0x39b8) == 1 ? 0x30c8 : 0x2ee8));
+    return (const volatile uint32_t *)(s + (*(const volatile uint32_t *)(s + FM_STILL_PLANE_SELECT_OFFSET) == 1 ?
+                                            FM_STILL_PLANE_ALT_OFFSET : FM_STILL_PLANE_MAIN_OFFSET));
 }
 
 static void cache_rows(uintptr_t start, uintptr_t bytes, bool clean_only)
@@ -737,6 +754,10 @@ uint64_t fm_xpan_head(void *shot, void *info, void *buffer, uint64_t x3, uint64_
     fm_trace_still_mark();
     if (!shot || !info || !buffer || *(const volatile uint32_t *)((const uint8_t *)info + 4) != 0)
         return result;
+#if FM_STILL_SETTINGS_GATE
+    if (!fm_settings_loaded())                   /* still_probe.c: settings not read on a UI task yet */
+        return result;
+#endif
     unsigned length = 0;
     bool comment = fm_recipe_exif_text(&length) && length;
     const volatile uint32_t *main = main_plane(shot);

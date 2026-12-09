@@ -14,7 +14,21 @@ STOCK="${1:-$REPO/../xt5-sd-mod-pipeline}"
 OUT="${2:-$REPO/build/sd-card}"
 FW="$STOCK/ffboot.bin"
 TGT="$REPO/firmware/xt5-431"
-PY="${PYTHON:-python}"
+# Git Bash and WSL commonly ship only python3, so never hardcode `python`. Prefer an interpreter that can
+# actually import pyelftools, since that is what the whole pipeline needs; PYTHON overrides.
+if [ -n "${PYTHON:-}" ] && command -v "$PYTHON" >/dev/null 2>&1; then
+    PY="$PYTHON"
+else
+    PY=""
+    for c in python3 python; do
+        if command -v "$c" >/dev/null 2>&1 && "$c" -c "import elftools" >/dev/null 2>&1; then
+            PY="$c"; break
+        fi
+    done
+    [ -n "$PY" ] || { echo "error: no Python with pyelftools found. Install it or set PYTHON=/path/to/python." >&2; exit 1; }
+fi
+export PYTHON="$PY"      # the sub-scripts inherit this rather than re-guessing `python`
+export UNICORN_PYTHON="${UNICORN_PYTHON:-$PY}"
 
 [ -f "$FW" ] || { echo "stock ffboot.bin not found at $FW (set STOCK_DIR)"; exit 1; }
 
@@ -46,6 +60,11 @@ if [ -n "$SPEED" ] && "$PY" -c "import struct,sys; sys.exit(open(sys.argv[1],'rb
     mv "$OUT.plain/FUJIMOD" "$OUT/FUJIMOD"
     rm -rf "$OUT.plain"
 fi
+
+# OPEN GATE is a runtime feature, not a build step: og_words.c applies its words from the menu
+# (MODS > IMAGE > OPEN GATE) and re-applies them after the section-5 reload. Nothing here patches
+# ffboot.bin. research/xt5-431/opengate-CORRECTION.md has the word table and why the capture window, not
+# the encoder canvas, is what had to change; tools/test_og_words.py re-derives every stock word.
 
 # Bundle the version-controlled recipe pack: the MY-tab picker reads FUJIMOD/RECIPES.IDX + RECIPES/*.JSN.
 if [ -f "$REPO/recipes/RECIPES.IDX" ]; then

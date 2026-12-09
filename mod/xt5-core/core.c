@@ -20,6 +20,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "x70mod.h"
+#include "fm_target.h"
 
 struct menu_registry_row {
     int id;
@@ -39,11 +40,17 @@ int fs_path_unlink(const char *path);             /* 0 when a directory entry wa
  * can be written to FUJIMOD\BOOT.TXT. recv==0 in the file => the tick never ran (trigger/stage-1 problem);
  * recv>0 => it ran, and rec/tries/status (fm_core_status: 1 open,2 hdr,3 arena,4 read,5 install, 0 ok)
  * show why the fs load did or didn't take. This is diagnostic logging only (no probe/badge/compositor). */
+#ifndef FM_BOOT_DIAG_OFF
+#define FM_BOOT_DIAG_OFF 0
+#endif
 extern uint32_t fm_core_status;       /* defined below; forward-declared for boot_diag */
 static unsigned fm_boot_recv, fm_boot_rec, fm_boot_tries;
 /* BOOT DIAG: line "recv rec tries status". */
 static void boot_diag(void)
 {
+#if FM_BOOT_DIAG_OFF
+    return;                                   /* fm_target.h: no BOOT.TXT write at all (SD card writes at boot) */
+#endif
     static const char paths[2][24] = {"A:\\FUJIMOD\\BOOT.TXT", "B:\\FUJIMOD\\BOOT.TXT"};
     char b[64];
     unsigned k = 0, dec[4] = { fm_boot_recv, fm_boot_rec, fm_boot_tries, fm_core_status };
@@ -71,13 +78,13 @@ static void boot_diag(void)
 
 typedef int (*mapper_fn)(uintptr_t address, uint64_t size, unsigned flags);
 typedef void (*cache_fn)(void);
-#define MAPPER ((mapper_fn)0x014c9a18ul)
-#define DCACHE_CLEAN ((cache_fn)0x014c9780ul)
-#define ICACHE_SYNC ((cache_fn)0x0005b890ul)
+#define MAPPER ((mapper_fn)(uintptr_t)FM_MAPPER_ADDR)
+#define DCACHE_CLEAN ((cache_fn)(uintptr_t)FM_DCACHE_CLEAN_ADDR)
+#define ICACHE_SYNC ((cache_fn)(uintptr_t)FM_ICACHE_SYNC_ADDR)
 
 enum {
-    BASE = 0x400000, SIZE = 0xbc000, GUARD = 0x10000, MAX_WORDS = 64, CURSOR_ACTIVE = 0x1ab8,
-    TABLE_INDEX = 0xa4338, TABLE_FIRST = 0xbe000, PAGE = 0x1000, RWX = 7, MAGIC = 0x31504358 /* "XCP1" */
+    BASE = 0x400000, SIZE = 0xbc000, GUARD = 0x10000, MAX_WORDS = 64,
+    TABLE_INDEX = FM_TABLE_INDEX_ADDR, TABLE_FIRST = FM_TABLE_FIRST, PAGE = 0x1000, RWX = 7, MAGIC = 0x31504358 /* "XCP1" */
 };
 
 struct xcape_header {                 /* builder/build_xcape.py */
@@ -104,7 +111,7 @@ uint32_t fm_core_status;             /* last failure step (0 none), for a future
 
 static bool menu_open(void)
 {
-    return *(const volatile uint32_t *)(menu_cursor + CURSOR_ACTIVE) != 0;
+    return *(const volatile uint32_t *)(menu_cursor + FM_MENU_OPEN_OFFSET) != 0;
 }
 
 /* Boot auto-load (loader.S mode_entry hooks ui_commit_pending_frame_mode): true when the camera is in, or
@@ -113,8 +120,8 @@ static bool menu_open(void)
  * Check both so the settle-into-REC commit at boot (pending==3) is caught as well as later in-REC commits. */
 static bool rec_mode(void)
 {
-    const volatile uint32_t *m = (const volatile uint32_t *)0x25f4f18u;
-    return m[0] == 3 || m[3] == 3;   /* current (+0) or pending (+0xc) == REC */
+    const volatile uint32_t *m = (const volatile uint32_t *)(uintptr_t)FM_UI_MODE_ADDR;
+    return m[0] == FM_UI_MODE_REC || m[3] == FM_UI_MODE_REC;   /* current (+0) or pending (+0xc) == REC */
 }
 
 static bool arena_free(void)
@@ -273,7 +280,18 @@ void *menu_registry_lookup(int id, unsigned flags)
         } else {
             rehook();                              /* section 5 reload: checked on each mode commit too */
         }
+#if FM_BOOT_DIAG_ONCE
+        /* fm_target.h: write BOOT.TXT once, after the load attempt. Rewriting it on every mode commit is SD card
+         * I/O on the UI mode task at every REC/PLAY/MENU change and at power-off (X-E5 camera, 2026-12-06: ~1 s
+         * slower, 10 s black first playback, a lost JPG, 30+ s shutdown). */
+        static bool diag_written;
+        if (fm_boot_tries && !diag_written) {
+            diag_written = true;
+            boot_diag();
+        }
+#else
         boot_diag();                               /* BOOT DIAG: log state every mode commit (even after load) */
+#endif
         return 0;                                  /* never a real registry id -> no menu side effects, no flicker */
     }
     if (state == NOT_TRIED && menu_open()) {

@@ -31,6 +31,9 @@ static const struct fm_choice stamp_styles[] = {{.stock = STOCK_OFF}, {.text = u
 static const struct fm_choice grain_opts[] = {{.stock = STOCK_OFF}, {.text = u"WEAK SMALL"}, {.text = u"WEAK LARGE"},
                                               {.text = u"STRONG SMALL"}, {.text = u"STRONG LARGE"}};
 
+/* --- MOVIE --- */
+/* OPEN GATE (og_words.c): 3:2 video from an enlarged sensor readout. OFF = stock 16:9. */
+static const struct fm_choice og_onoff[] = {{.stock = STOCK_OFF}, {.stock = STOCK_ON}};
 /* --- IMAGE --- */
 /* HIGH ISO NR BELOW -4 (nr.c): acts while the stock HIGH ISO NR is -4. */
 static const struct fm_choice nr_levels[] = {{.stock = STOCK_OFF}, {.text = u"-5"}, {.text = u"-6"}, {.text = u"-7"}};
@@ -118,6 +121,9 @@ const struct fm_item fm_items[SETUP_CATEGORY_ITEMS] = {
     {.label = u"LUT", .count = 8, .initial = 0, .choices = lut_opts},
     /* LUT FILM (leaks.h FM_ITEM_LUTFILM 18): Xcape catalog TONE page only. */
     {.label = u"LUT FILM", .count = 9, .initial = 0, .choices = lutfilm_opts},
+    /* OPEN GATE: 4K HQ and 6.2K, both 3:2, plus the "[4K]3:2" / "[6.2K]3:2" labels. Item 19
+     * (leaks.h FM_ITEM_OG4K). One row: the capture patch is shared, only the output cells differ. */
+    {.label = u"OPEN GATE", .count = 2, .initial = 0, .choices = og_onoff},
 };
 
 /* Contiguous ranges into fm_items, in page order. */

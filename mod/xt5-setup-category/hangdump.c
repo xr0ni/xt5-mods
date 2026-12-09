@@ -19,6 +19,14 @@
 #include <stdint.h>
 #include "api.h"
 #include "trace.h"
+#include "fm_target.h"
+
+/* FM_XC_HANG_DUMP (fm_target.h): on for the X-T5 4.31, whose ThreadX, message-box, card-slot and UI addresses
+ * the dump reads. Off: BACK x5 and a stuck request write nothing; the RAM trace (trace.c) still runs. */
+#ifndef FM_XC_HANG_DUMP
+#define FM_XC_HANG_DUMP 1
+#endif
+#if FM_XC_HANG_DUMP
 
 extern uint64_t fm_clock_hz;            /* datestamp.c */
 extern volatile uint32_t fm_xcape_on;   /* xcape.c: the MODS menu is open */
@@ -246,3 +254,15 @@ void fm_hang_key(unsigned code, unsigned phase)
         presses[i] = 0;
     dump(reason);
 }
+#else  /* !FM_XC_HANG_DUMP */
+void fm_hang_key(unsigned code, unsigned phase)
+{
+    (void)code, (void)phase;
+}
+
+uint32_t fm_hang_build(void *buf, uint32_t cap, uint32_t reason)
+{
+    (void)buf, (void)cap, (void)reason;
+    return 0;
+}
+#endif

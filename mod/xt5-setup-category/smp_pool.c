@@ -21,6 +21,16 @@
 #include "scratch.h"
 #include "smp_pool.h"
 #include "trace.h"
+#include "fm_target.h"
+
+/* FM_XC_SMP_POOL (fm_target.h): on for the X-T5 4.31, whose ThreadX entry points and heap are named below.
+ * Off: every pass runs on the still task alone, in order, as with FUJIMOD\NOSMP.TXT on the X-T5. One row
+ * buffer per lane is reported, so MATTE also runs each phase as one band (no band split, whose extra row
+ * reads only pay off on a cached plane). */
+#ifndef FM_XC_SMP_POOL
+#define FM_XC_SMP_POOL 1
+#endif
+#if FM_XC_SMP_POOL
 
 extern volatile uint32_t fm_xc_live;     /* xcape.c: 0 in the emulator */
 extern uint64_t fm_clock_hz;          /* datestamp.c */
@@ -324,3 +334,31 @@ void fm_smp_parallel_for(uint32_t total, uint32_t chunk, fm_smp_fn fn, void *arg
     if (late)
         fm_trace(FM_EV_SMP_LATE, late, pass);
 }
+#else  /* !FM_XC_SMP_POOL */
+volatile uint32_t fm_smp_off = 1, fm_smp_emulate;
+volatile uint64_t fm_smp_emu_rows;
+uint32_t fm_smp_status = 0xff, fm_smp_passes, fm_smp_late;
+
+void fm_smp_parallel_for(uint32_t total, uint32_t chunk, fm_smp_fn fn, void *arg)
+{
+    (void)chunk;
+    if (total && fn)
+        fn(0, 0, total, arg);
+}
+
+void *fm_smp_lane_buf(uint32_t lane, uint32_t k)
+{
+    (void)lane;
+    return fm_scratch[k < FM_SCRATCH_ROWS ? k : 0];
+}
+
+uint32_t fm_smp_lane_rows(void)
+{
+    return 1;
+}
+
+void fm_smp_quiet(int on)
+{
+    (void)on;
+}
+#endif

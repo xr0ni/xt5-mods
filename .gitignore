@@ -10,3 +10,4 @@ output_*/
 *.lf.S
 __pycache__/
 *.DAT
+loader/target.inc

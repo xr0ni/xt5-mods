@@ -21,6 +21,7 @@
  * fm_lut_status says why (DIAG.TXT). */
 #include <stdbool.h>
 #include <stdint.h>
+#include "fm_target.h"
 #include "leaks.h"
 #include "scratch.h"
 #include "smp_pool.h"
@@ -313,7 +314,10 @@ void fm_lut_apply(const void *descriptor)
     if (!slot || slot > LUT_SLOTS)
         return;                                    /* OFF: the plane is never read */
     if (fm_lut_ready != slot) {
-        if (fm_lut_tried != slot)
+#ifndef FM_LUT_LOAD_ON_SHOT
+#define FM_LUT_LOAD_ON_SHOT 1                      /* X-T5; 0: the still task never reads the card (fm_target.h) */
+#endif
+        if (FM_LUT_LOAD_ON_SHOT && fm_lut_tried != slot)
             fm_lut_select(slot);                   /* a value restored at boot: load at the first shot */
         if (fm_lut_ready != slot)
             return;

@@ -9,6 +9,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "x70mod.h"
+#include "fm_target.h"
 #include "still_probe.h"
 #include "leaks.h"
 #include "xpan.h"
@@ -42,8 +43,25 @@ static void record(char site, uint32_t component, uint32_t index, const void *de
  * fills the static JPEG source descriptor 0x38ab288 (+8 width px, +0xc row padding px, +0x10 height,
  * +0x18 source address; +0/+4 zero) and uses the default request 0x3d985c0 (still_compress passes no
  * request). Both are plain APP_B data that stock CPU code reads and writes. */
-#define JPEG_SOURCE ((const volatile uint32_t *)0x038ab288ul)
-#define JPEG_REQUEST ((const volatile uint32_t *)0x03d985c0ul)
+#ifndef FM_STILL_JPEG_SOURCE_ADDR
+#define FM_STILL_JPEG_SOURCE_ADDR 0x038ab288ul       /* X-T5 4.31; other targets: fm_target.h */
+#define FM_STILL_JPEG_REQUEST_ADDR 0x03d985c0ul
+#endif
+#define JPEG_SOURCE ((const volatile uint32_t *)(uintptr_t)FM_STILL_JPEG_SOURCE_ADDR)
+#define JPEG_REQUEST ((const volatile uint32_t *)(uintptr_t)FM_STILL_JPEG_REQUEST_ADDR)
+
+/* FM_STILL_SETTINGS_GATE (fm_target.h): every hook passes straight through until the mod settings were read on a UI task
+ * (store.c), so the still task never reads the SD card. X-T5: no gate. */
+#ifndef FM_STILL_SETTINGS_GATE
+#define FM_STILL_SETTINGS_GATE 0
+#endif
+#if FM_STILL_SETTINGS_GATE
+bool fm_settings_loaded(void);
+#endif
+/* FM_XC_BURST_SKIP (fm_target.h): a still whose previous still is still encoding gets no effects (below). X-T5: on. */
+#ifndef FM_XC_BURST_SKIP
+#define FM_XC_BURST_SKIP 1
+#endif
 
 static void record_jpeg(uint32_t component, uint32_t index)
 {
@@ -80,14 +98,19 @@ static void stall(uint32_t ms)
 uint64_t fm_still_probe_resize(uint64_t x0, uint64_t x1, uint64_t x2, uint64_t x3,
                                uint64_t x4, uint64_t x5, uint64_t x6, uint64_t x7)
 {
+#if FM_STILL_SETTINGS_GATE
+    if (!fm_settings_loaded())
+        return ((stock8)(uintptr_t)&still_plane_resize)(x0, x1, x2, x3, x4, x5, x6, x7);
+#endif
     /* Burst (CL/CH): the stock JPEG encode of the previous still waits until this hook returns (camera trace
      * 2026-12-05: encodes took 2-3 s instead of 55 ms, each ending as the next still's effects ended), and
      * after six such frames the camera stopped taking stills with every hook returned. So a still whose
-     * previous still is still in its encode (a hook in progress) gets no effects: the burst keeps moving. */
+     * previous still is still in its encode (a hook in progress) gets no effects: the burst keeps moving.
+     * FM_XC_BURST_SKIP 0 (fm_target.h): every still gets its effects, as before (not seen on that target). */
     uint32_t busy = fm_trace_log.still_depth;
     fm_trace_still_enter('B', 0);              /* trace.h: begin/end of every step, for the hang trace */
     record('B', 0, 0, (const void *)x1);
-    if (busy) {
+    if (FM_XC_BURST_SKIP && busy) {
         fm_trace(FM_EV_FX_SKIPPED, busy, 0);
         fm_trace(FM_EV_FX, FM_FX_STOCK_RESIZE, 0);
         uint64_t stock = ((stock8)(uintptr_t)&still_plane_resize)(x0, x1, x2, x3, x4, x5, x6, x7);
@@ -136,6 +159,10 @@ X70_HOOK_CALL(still_step_preview_resize, still_plane_resize, 1, fm_still_probe_r
 uint64_t fm_still_probe_encode(uint64_t x0, uint64_t x1, uint64_t x2, uint64_t x3,
                                uint64_t x4, uint64_t x5, uint64_t x6, uint64_t x7)
 {
+#if FM_STILL_SETTINGS_GATE
+    if (!fm_settings_loaded())
+        return ((stock8)(uintptr_t)&still_jpeg_encode_start)(x0, x1, x2, x3, x4, x5, x6, x7);
+#endif
     const volatile uint32_t *component = (const volatile uint32_t *)x1;
     uint32_t c = component ? component[0] : ~0u, i = component ? component[1] : ~0u;
     /* xpan.c: the primary of a stock 3:2 still may get a cropped descriptor copy; its thumbnail and

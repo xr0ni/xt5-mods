@@ -3,6 +3,7 @@
  * on each plane (rear LCD, EVF, HDMI), hidden while MENU is open. Integer geometry only; each line
  * of the plane is edited once with every span the guide puts on it (osd.h). */
 #include <stdbool.h>
+#include "fm_target.h"
 #include "items.h"
 #include "leaks.h"
 #include "osd.h"
@@ -12,7 +13,7 @@
 uint32_t fm_item_value(unsigned item);
 extern const volatile unsigned char menu_cursor[];
 
-enum { CURSOR_ACTIVE = 0x1ab8 };   /* the item index is FM_ITEM_FRAMING (leaks.h), not 0: items are reordered */
+enum { CURSOR_ACTIVE = FM_MENU_OPEN_OFFSET };   /* menu_cursor + this != 0 while MENU is open (fm_target.h) */
 enum { GUIDE_OFF, GUIDE_GOLDEN_RATIO, GUIDE_SPIRAL_TOP_LEFT, GUIDE_SPIRAL_TOP_RIGHT, GUIDE_SPIRAL_BOTTOM_LEFT,
        GUIDE_SPIRAL_BOTTOM_RIGHT, GUIDE_DYNAMIC_SYMMETRY, GUIDES };
 enum { MAX_SPANS = 24, MAX_SEGMENTS = 8, MAX_ARCS = 12, EYES = 4 };
@@ -139,9 +140,21 @@ static bool plan(struct guide *g, const struct fm_osd *osd, unsigned type)
 
 /* ASPECT RATIO (xpan.c): the rectangle of the 3:2 area that the saved JPEG keeps (the same math as the
  * crop, at display scale). */
+/* FM_XC_LIVE_DCROP (X-E5): the live-view guides show DIGITAL CROP's window too (combined with ASPECT RATIO, the
+ * same rectangle the saved JPEG keeps), and SURROUND VIEW BLACK also covers the wordmark. */
+#ifndef FM_XC_LIVE_DCROP
+#define FM_XC_LIVE_DCROP 0
+#endif
+#if FM_XC_LIVE_DCROP
+static unsigned live_dcrop;                      /* DIGITAL CROP value for this frame (fm_osd_draw) */
+#endif
 static struct fm_aspect_rect kept(const struct guide *g, unsigned value)
 {
+#if FM_XC_LIVE_DCROP
+    struct fm_aspect_rect r = fm_picture_rect(value, live_dcrop, (unsigned)(g->right - g->left), (unsigned)(g->bottom - g->top));
+#else
     struct fm_aspect_rect r = fm_aspect_rect(value, (unsigned)(g->right - g->left), (unsigned)(g->bottom - g->top));
+#endif
     r.left += (unsigned)g->left, r.top += (unsigned)g->top;
     return r;
 }
@@ -256,6 +269,107 @@ static void draw(const struct fm_osd *osd, const struct guide *g, uint32_t color
     }
 }
 
+#ifndef FM_XC_GUIDE_CACHE
+#define FM_XC_GUIDE_CACHE 0
+#endif
+#if FM_XC_GUIDE_CACHE
+/* The guide's spans per row depend only on the plan (and so on the setting and plane size), not on the frame, but
+ * draw() recomputes them, arcs with two square roots per row, on every converted plane. The shooting screen
+ * converts planes many times a second before focus, on the OSD task. Keep the merged spans of the last plan and
+ * only redo the merge into each line per frame. A plan that doesn't fit falls back to draw(). */
+enum { CACHE_ROWS = 640, CACHE_SPANS = 4096 };
+static struct guide cached;
+static uint16_t cache_first[CACHE_ROWS + 1];
+static struct { uint16_t x0, x1; } cache_span[CACHE_SPANS];
+static bool cache_valid;
+
+static bool same_plan(const struct guide *a, const struct guide *b)
+{
+    const uint32_t *p = (const uint32_t *)a, *q = (const uint32_t *)b;
+    for (unsigned i = 0; i < sizeof *a / 4; ++i)
+        if (p[i] != q[i])
+            return false;
+    return true;
+}
+
+static bool build(const struct guide *g)
+{
+    int half = g->thickness / 2, t = g->thickness;
+    static struct row row;
+    if (g->top < 0 || g->bottom - g->top > CACHE_ROWS)
+        return false;
+    unsigned used = 0;
+    for (int y = g->top; y < g->bottom; ++y) {
+        cache_first[y - g->top] = (uint16_t)used;
+        row.n = 0;
+        for (unsigned i = 0; i < g->horizontals; ++i)
+            if (y >= g->horizontal[i] - half && y < g->horizontal[i] - half + t)
+                add(&row, g, g->left, g->right, 0);
+        for (unsigned i = 0; i < g->verticals; ++i)
+            add(&row, g, g->vertical[i] - half, g->vertical[i] - half + t, 0);
+        for (unsigned i = 0; i < g->segments; ++i) {
+            const struct segment *s = &g->segment[i];
+            if (y < s->y0 || y >= s->y1)
+                continue;
+            int a = x_at(s, y), b = x_at(s, y + 1 < s->y1 ? y + 1 : s->y1);
+            add(&row, g, (a < b ? a : b) - half, (a > b ? a : b) - half + t, 0);
+        }
+        for (unsigned i = 0; i < g->arcs; ++i) {
+            const struct arc *a = &g->arc[i];
+            int dy = y - a->cy;
+            if (a->sy > 0 ? dy < 0 || dy > a->r : dy > 0 || dy < -a->r)
+                continue;
+            int next = dy + 1;
+            if (a->sy < 0 && next > 0)
+                next = 0;
+            int x0 = arc_x(a, dy), x1 = arc_x(a, next);
+            add(&row, g, (x0 < x1 ? x0 : x1) - half, (x0 > x1 ? x0 : x1) - half + t, 0);
+        }
+        for (unsigned i = 0; i < g->dots; ++i) {
+            int dy = y - g->dot_y[i], r = g->dot_radius;
+            if (dy < -r || dy > r)
+                continue;
+            int dx = (int)isqrt((unsigned long long)(r * r - dy * dy));
+            add(&row, g, g->dot_x[i] - dx, g->dot_x[i] + dx + 1, 0);
+        }
+        unsigned n = merge(&row);
+        if (used + n > CACHE_SPANS)
+            return false;
+        for (unsigned i = 0; i < n; ++i)
+            cache_span[used + i].x0 = (uint16_t)row.span[i].x0, cache_span[used + i].x1 = (uint16_t)row.span[i].x1;
+        used += n;
+    }
+    cache_first[g->bottom - g->top] = (uint16_t)used;
+    return true;
+}
+
+static void draw_cached(const struct fm_osd *osd, const struct guide *g, uint32_t color)
+{
+    if (!cache_valid || !same_plan(&cached, g)) {
+        uint32_t *d = (uint32_t *)&cached;
+        const uint32_t *from = (const uint32_t *)g;
+        for (unsigned i = 0; i < sizeof cached / 4; ++i)
+            ((volatile uint32_t *)d)[i] = from[i];   /* no memcpy in the image */
+        cache_valid = build(g);
+    }
+    if (!cache_valid) {
+        draw(osd, g, color);
+        return;
+    }
+    static struct fm_osd_run run[MAX_SPANS];
+    for (int y = g->top; y < g->bottom; ++y) {
+        unsigned a = cache_first[y - g->top], n = cache_first[y - g->top + 1] - a;
+        for (unsigned i = 0; i < n; ++i)
+            run[i] = (struct fm_osd_run){cache_span[a + i].x0, cache_span[a + i].x1, color};
+        if (n)
+            fm_osd_line(osd, (unsigned)y, run, n);
+    }
+}
+#define DRAW_GUIDE draw_cached
+#else
+#define DRAW_GUIDE draw
+#endif
+
 /* SURROUND VIEW SEMI-TRANSPARENT / BLACK: the 3:2 area outside the kept rectangle, under the stock info. */
 static void surround(const struct fm_osd *osd, const struct guide *g, unsigned value, uint32_t color)
 {
@@ -279,21 +393,36 @@ void fm_osd_draw(const struct fm_osd *osd)
         fm_xcape_draw(osd);
         return;
     }
-    fm_credits_draw(osd);                /* "MODS" badge: live view only (REC mode, MENU closed, MODS menu closed) */
+#if FM_XC_LIVE_DCROP
     unsigned type = fm_item_value(FM_ITEM_FRAMING);
     unsigned aspect = fm_item_value(FM_ITEM_ASPECT), view = fm_item_value(FM_ITEM_SURROUND);
-    if (type >= GUIDES)
-        type = GUIDE_OFF;
+    unsigned dcrop = fm_item_value(FM_ITEM_DCROP);
+    if (dcrop >= FM_DCROP_VALUES)
+        dcrop = 0;
+    live_dcrop = dcrop;
     if (aspect >= FM_ASPECT_VALUES)
         aspect = 0;
-    if ((type == GUIDE_OFF && !aspect) || *(const volatile uint32_t *)(menu_cursor + CURSOR_ACTIVE))
+    int cut = aspect || dcrop;                   /* the saved picture is smaller than the 3:2 frame */
+    if (!(cut && view == FM_SURROUND_BLACK))
+        fm_credits_draw(osd);                    /* BLACK surround: the wordmark goes dark with it */
+#else
+    fm_credits_draw(osd);                /* wordmark + framing guides before Xcape is first opened */
+    unsigned type = fm_item_value(FM_ITEM_FRAMING);
+    unsigned aspect = fm_item_value(FM_ITEM_ASPECT), view = fm_item_value(FM_ITEM_SURROUND);
+    if (aspect >= FM_ASPECT_VALUES)
+        aspect = 0;
+    int cut = aspect != 0;
+#endif
+    if (type >= GUIDES)
+        type = GUIDE_OFF;
+    if ((type == GUIDE_OFF && !cut) || *(const volatile uint32_t *)(menu_cursor + CURSOR_ACTIVE))
         return;
     static struct guide g;                   /* static: see osd.h (one plane at a time) */
     bool guide = plan(&g, osd, type);        /* sets the 3:2 area even for GUIDE_OFF */
-    if (aspect && (view == FM_SURROUND_HALF || view == FM_SURROUND_BLACK))
+    if (cut && (view == FM_SURROUND_HALF || view == FM_SURROUND_BLACK))
         surround(osd, &g, aspect, view == FM_SURROUND_BLACK ? FM_OSD_RGBA(0, 0, 0, 0xff) : FM_OSD_RGBA(0, 0, 0, 0x80));
-    else if (aspect)
+    else if (cut)
         guide = plan_aspect(&g, aspect) || guide;
     if (guide)
-        draw(osd, &g, FM_OSD_RGBA(255, 255, 255, 0xd0));
+        DRAW_GUIDE(osd, &g, FM_OSD_RGBA(255, 255, 255, 0xd0));
 }

@@ -452,6 +452,14 @@ extern volatile uint32_t fm_grain_ticks[3], fm_grain_rows, fm_grain_runs;
 extern volatile uint32_t fm_tone_runs, fm_tone_ticks, fm_merge_runs, fm_merge_ticks;  /* tone.c: split-tone + merged grain+tone (raw cntvct ticks) */
 extern volatile uint32_t fm_xpan_dsq, fm_xpan_dsq_ticks;                               /* xpan.c: desqueeze runs + last run ticks */
 extern volatile uint32_t fm_lut_status, fm_lut_ready, fm_lut_runs, fm_lut_ticks;
+/* og_words.c: OPEN GATE movie capture-window patch (4K now, 6K after). */
+int fm_og4k_set(int on);
+void fm_og4k_poll(void);
+extern volatile uint32_t fm_og4k_on, fm_og4k_applied, fm_og4k_reinstalls;
+extern volatile uint32_t fm_og4k_fault_site, fm_og4k_fault_word;
+/* og_label.c: the "[4K]3:2" shooting-screen label, part of OPEN GATE 4K (no row of its own). */
+int fm_og_label_set(int on);
+void fm_og_label_poll(void);
 unsigned fm_lut_report(char *buf, unsigned cap);
 
 /* flags: from the SD card loader (diag_menu); 0 with MENU closed. */
@@ -524,6 +532,9 @@ static void shadow_inject_setup(void)
 
 void *menu_registry_lookup(int id, unsigned flags)
 {
+    /* OPEN GATE: re-apply after a section-5 reload. One read when the feature is off. */
+    fm_og4k_poll();
+    fm_og_label_poll();
     if (!fm_xcape_on) {
         /* Xcape OFF (boot default, and after a close): MENU must open the PURE stock menu -- no MOD MENU
          * category. If a prior Xcape session redirected SET UP to our mod-RAM copy, undo it so SET UP shows
@@ -926,19 +937,29 @@ static void settings_load(void)
         for (unsigned i = 0; i < SETUP_CATEGORY_ITEMS && i < s.count && i < n; ++i)
             if (s.values[i] < fm_items[i].count)
                 values[i] = s.values[i];
-        return;
+        break;
+    }
+    /* A persisted OPEN GATE setting must take effect without the user re-toggling it. This is the one
+     * place values[] are final after a load, so apply here. (The words are re-checked later by
+     * fm_og4k_poll, because section 5 reloads 21.5-25 s after power-on.) The "[4K]3:2" label is part of
+     * open gate, so it is set from the same value rather than having a setting of its own. */
+    if (values[FM_ITEM_OG4K]) {
+        fm_og4k_set(1);
+        fm_og_label_set(1);
+    } else {
+        fm_og_label_set(0);               /* a saved OFF must undo the RAM default */
     }
 }
 
 /* MODS menu Q -> "All effects off": every effect row to its Off value (0), one settings write. The LOAD
- * RECIPE picker row (11) is not an effect and is left alone; the camera's own settings are not touched,
+ * RECIPE picker row (11) and OPEN GATE (a video capture mode) are not effects and are left alone; the camera's own settings are not touched,
  * and the custom ratio in RATIO.TXT is kept for the next time Custom is picked. */
 void fm_items_all_off(void)
 {
     settings_load();
     unsigned changed = 0;
     for (unsigned i = 0; i < SETUP_CATEGORY_ITEMS; ++i)
-        if (i != 11 && values[i])
+        if (i != 11 && i != FM_ITEM_OG4K && values[i])   /* OPEN GATE is a video mode, not an effect: kept */
             values[i] = 0, changed = 1;
     if (changed)
         settings_save();
@@ -1475,6 +1496,10 @@ void fm_setup_category_apply(unsigned setting, unsigned row)
     }
     if (i == FM_ITEM_LUT)
         fm_lut_select(row);                   /* read the table now, not at the first shot */
+    if (i == FM_ITEM_OG4K) {
+        fm_og4k_set(row != 0);                /* capture words + the 6.2K container cell */
+        fm_og_label_set(row != 0);            /* the "[4K]3:2" / "[6.2K]3:2" labels */
+    }
 #if FM_DIAG
     static char lut_text[640];
     if (fm_card_skip(FM_CARD_LUTTIME))
