@@ -23,6 +23,16 @@ typedef uint64_t u64;
 typedef int64_t s64;
 typedef uintptr_t address;
 
+/* Frame reads (X-T5 build): the still plane is uncached, so FM_CINE_VIEW (halo.c) gives a cached read-only
+ * view of [p, p + bytes) with its lines dropped first, or p itself when there is none. Writes always go to
+ * the frame. Without it (host, X-E5) reads go to the frame. */
+#ifdef FM_CINE_VIEW
+const volatile void *FM_CINE_VIEW(const volatile void *p, uint32_t bytes);
+#define VIEW(p, bytes) ((const u32 *)(address)FM_CINE_VIEW((p), (bytes)))
+#else
+#define VIEW(p, bytes) ((const u32 *)(p))
+#endif
+
 /* Blur taps each side; peak disc radius (cells); largest cell; row buffers for 8192 px at 24-px cells; most
  * cell rows (8192 px at the smallest cell). */
 enum { TAPS = 6, RING = TAPS + 1, DISC = 4, MAX_CELL = 64, MAX_COLUMNS = 342, MAX_ROWS = 8192 / 4 };
@@ -231,6 +241,7 @@ static union {
     } b;
     u32 words[3 * MAX_CELL / 4];                                                /* a tile row's frame words */
 } work;
+static u32 lane_words[FM_CINE_LANES - 1][3 * MAX_CELL / 4];   /* the other lanes' tile-row words */
 static u32 frac_q16[2 * MAX_CELL];       /* bilinear fraction of pixel offset d from a tile's first cell centre */
 enum { ENC_SHIFT = 13, ENC_BUCKETS = (1 << 24) >> ENC_SHIFT };
 static unsigned char enc_start[ENC_BUCKETS + 1];   /* encode(): first code of each 2^-11 bucket of linear Q24 */
@@ -336,7 +347,7 @@ static void analyse(const struct fm_cine_frame *f, u16 *map, u32 nw, u32 nh)
             /* Samples at in-cell offsets step/2 + k step (centred: 3, 9, 15, 21 at the default); okx, oy:
              * offsets from the cell centre, 1/(2 cell) cells. */
             u32 oj = step / 2 + j * step;
-            const u32 *row = (const u32 *)(const void *)(f->data + (address)(by * cell + oj) * f->pitch);
+            const u32 *row = VIEW(f->data + (address)(by * cell + oj) * f->pitch, 2 * f->width);
             sample_row(row, nw * spc, step, spc, okx, (s32)(2 * oj + 1) - (s32)cell, sum, sx, sy);
         }
         /* The cell mean, deposited at its S-weighted centroid onto the four nearest cell centres. */
@@ -529,18 +540,25 @@ static inline __attribute__((always_inline)) u32 shade(u32 y, s32 kr, s32 kg, s3
 /* A word of the tile row (hl, hr; pixels x, x + 1) has light. */
 #define WORD_LIT(x) (bilinear(hl, hr, frac_q16[(x) - left]) > LIT_Q19 || bilinear(hl, hr, frac_q16[(x) + 1 - left]) > LIT_Q19)
 
-static u32 composite(const struct fm_cine_frame *f, const u16 *map, u32 nw, u32 nh)
+static void composite_init(void)
 {
-    u32 cell = cell_px, half = cell / 2, ti, tj, d, lit = 0, a_last = 0;    /* a_last 0: no a is 0 */
-    s32 log2_tau = log2_q16(TAU_Q19), la_last = 0;
+    u32 cell = cell_px, d;
     encode_init();
     for (d = 0; d < 2 * cell; ++d) {
         u32 v = ((2 * d + 1) << 15) / cell;
         frac_q16[d] = v > 65536 ? 65536 : v;
     }
+}
+
+/* Tile rows [t0, t1) (of nh + 1). They cover disjoint frame rows and only read the map and the tables
+ * composite_init filled, so any split over callers gives the same bytes; words: the caller's own buffer. */
+static u32 composite_rows(const struct fm_cine_frame *f, const u16 *map, u32 nw, u32 nh, u32 t0, u32 t1, u32 *words)
+{
+    u32 cell = cell_px, half = cell / 2, ti, tj, lit = 0, a_last = 0;       /* a_last 0: no a is 0 */
+    s32 log2_tau = log2_q16(TAU_Q19), la_last = 0;
     /* Tile (ti, tj) spans the pixels between the centres of cell rows ti-1, ti and columns tj-1, tj
      * (edge-clamped; the last tiles run to the frame's edge). */
-    for (ti = 0; ti <= nh; ++ti) {
+    for (ti = t0; ti < t1; ++ti) {
         u32 r0 = ti ? ti - 1 : 0, r1 = ti < nh ? ti : nh - 1, top = ti * cell - half;   /* top wraps for ti 0 */
         u32 ys = ti ? top : 0, ye = ti < nh ? ti * cell + half : f->height;
         u32 prev = 0, pa01 = 0, pa11 = 0;                       /* tile tj - 1 lit, and its right peaks */
@@ -566,7 +584,7 @@ static u32 composite(const struct fm_cine_frame *f, const u16 *map, u32 nw, u32 
                 u32 fv = frac_q16[y - top], gv = 65536 - fv, x, wa = xe, wb = xs, i;
                 u32 hl = h00 * gv + h10 * fv, hr = h01 * gv + h11 * fv;      /* Q27 */
                 u32 al = a00 * gv + a10 * fv, ar = a01 * gv + a11 * fv;
-                u32 *row = (u32 *)(void *)(f->data + (address)y * f->pitch), *words = work.words;
+                u32 *row = (u32 *)(void *)(f->data + (address)y * f->pitch);
                 /* The words with light, [wa, wb), are read in one batch, the others not at all. h is monotone
                  * along a tile row (linear in the nondecreasing fu, then floored), so they are one run at an
                  * end: light at both ends means every word, light at neither means none. */
@@ -582,7 +600,7 @@ static u32 composite(const struct fm_cine_frame *f, const u16 *map, u32 nw, u32 
                             wb = x + 2;
                         }
                 }
-                gather(words, row + (wa >> 1), (wb - wa) >> 1);
+                gather(words, VIEW(row + (wa >> 1), (wb - wa) * 2), (wb - wa) >> 1);
                 for (x = wa, i = 0; x < wb; x += 2, ++i) {
                     u32 fu0 = frac_q16[x - left], fu1 = frac_q16[x + 1 - left];
                     u32 h0 = bilinear(hl, hr, fu0), h1 = bilinear(hl, hr, fu1), w = words[i], y0, y1;
@@ -632,7 +650,11 @@ uint32_t fm_cine_cells_needed(uint32_t width, uint32_t height)
     return (width / cell_px) * (height / cell_px);
 }
 
-int fm_cine_apply(const struct fm_cine_frame *f, unsigned tier, uint16_t *map, uint32_t map_cells)
+static struct fm_cine_frame run_frame;   /* fm_cine_prepare -> fm_cine_composite */
+static const u16 *run_map;
+static u32 run_nw, run_nh;
+
+int fm_cine_prepare(const struct fm_cine_frame *f, unsigned tier, uint16_t *map, uint32_t map_cells)
 {
     u32 nw, nh, cells, span;
     address a, m;
@@ -653,5 +675,23 @@ int fm_cine_apply(const struct fm_cine_frame *f, unsigned tier, uint16_t *map, u
     if (!cells) return 0;
     analyse(f, map, nw, nh);
     blur(map, nw, nh, (s32)log2_gain[tier - 1]);
-    return (int)composite(f, map, nw, nh);
+    composite_init();
+    run_frame = *f;
+    run_map = map;
+    run_nw = nw;
+    run_nh = nh;
+    return (int)(nh + 1);
+}
+
+uint32_t fm_cine_composite(uint32_t first, uint32_t count, unsigned lane)
+{
+    u32 end = first + count > run_nh + 1 ? run_nh + 1 : first + count;
+    if (first >= end || lane >= FM_CINE_LANES) return 0;
+    return composite_rows(&run_frame, run_map, run_nw, run_nh, first, end, lane ? lane_words[lane - 1] : work.words);
+}
+
+int fm_cine_apply(const struct fm_cine_frame *f, unsigned tier, uint16_t *map, uint32_t map_cells)
+{
+    int rows = fm_cine_prepare(f, tier, map, map_cells);
+    return rows > 0 ? (int)fm_cine_composite(0, (u32)rows, 0) : rows;
 }

@@ -119,6 +119,10 @@ def check(name, p, geo, pad, base, new, tiers=(1, 2, 3)):
         rc1, o1 = new.apply(p, tier, pitch_pad=pad, **geo)
         t2 = time.perf_counter()
         same = rc0 == rc1 and np.array_equal(o0, o1)
+        if same and new.split_api:                  # the lane split (X-T5 cores): 3 tile rows a chunk
+            rc2, o2 = new.apply(p, tier, pitch_pad=pad, split=3, **geo)
+            same = rc2 == rc0 and np.array_equal(o0, o2)
+            del o2
         ok &= same
         print('%-34s tier %d: rc %6d  %s  base %.3f s  new %.3f s%s' % (
             name, tier, rc1, 'identical' if same else 'DIFFERENT', t1 - t0, t2 - t1,

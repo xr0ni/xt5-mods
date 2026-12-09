@@ -395,7 +395,9 @@ def halation_check(uc, call, sym, items):
         base += bytes(pitch - width_b)
     base = bytes(base)
     corner = (10 * pitch) + 0           # a dark pixel far from the block
-    presets = ['SUBTLE', 'MEDIUM', 'STRONG', 'RED', 'MIST', 'MIST STRONG']
+    # Library, then the RED tiers (cine.c, whose map overwrites the library's tables), then the library
+    # again: the MIST presets show the tables are built again after a RED shot.
+    presets = ['SUBTLE', 'MEDIUM', 'STRONG', 'RED LIGHT', 'RED MEDIUM', 'RED STRONG', 'MIST', 'MIST STRONG']
     results = {}
     for value in range(len(presets) + 1):
         call(APPLY, 0xE02 + row, value)
@@ -421,6 +423,9 @@ def halation_check(uc, call, sym, items):
             # ... and is concentrated there: the ring gains more than a far corner (on this tiny test
             # plane a wide preset can still just reach the corner; on a 40 MP frame the radii are tiny).
             assert raw[ring] - base[ring] >= raw[corner] - base[corner], (presets[value - 1], 'glow not concentrated at the highlight')
+            if presets[value - 1].startswith('RED'):    # a red disc: Cr up beside the block, nothing far away
+                side = (340 * pitch) + 304 * 2 + 3
+                assert raw[side] > base[side] and raw[corner + 3] == base[corner + 3], (presets[value - 1], 'no red disc')
             results[presets[value - 1]] = (lit, cells)
         if os.environ.get('EMU_DUMP_DIR'):
             from PIL import Image

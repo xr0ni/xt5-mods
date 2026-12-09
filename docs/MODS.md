@@ -17,7 +17,7 @@ routine. "Needs RE" = requires new reverse engineering of a firmware subsystem f
 | Aspect Ratio | STILL+EXIF | 17:6, 65:24 XPAN, 2.39:1, 2.35:1, 1.85:1, 7:6 — JPEG cropped at the encoder (3:2 L/M/S), Exif, preview and thumbnail match; borders and stamp sit inside the crop |
 | Surround View | OSD | Live-view crop marking: lines, semi-transparent or black outside the crop |
 | Light Leaks | STILL | Subtle/strong × warm/red/rainbow, plus expired film |
-| Halation + Mist | STILL | Warm highlight bloom; Mist = neutral Pro-Mist diffusion |
+| Halation + Mist | STILL | Warm highlight bloom; RED = the soft red disc CineStill 800T puts around lights (a separate engine, from the X-E5 port by standw7); Mist = neutral Pro-Mist diffusion |
 | Film Borders | STILL | 35mm negative/slide, instant, thin black, 35-to-120 |
 | Date Stamp | STILL | Orange/white/yellow LED, date or time, from the camera clock |
 | High ISO NR below -4 | MENU+STILL | OFF / -5 / -6 / -7 |

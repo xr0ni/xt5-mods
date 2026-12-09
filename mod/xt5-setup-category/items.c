@@ -13,9 +13,11 @@ enum { STOCK_ON = 0xcf, STOCK_OFF = 0xd0 };
 static const struct fm_choice leaks[] = {{.stock = STOCK_OFF}, {.text = u"SUBTLE WARM"}, {.text = u"SUBTLE RED"},
                                          {.text = u"SUBTLE RAINBOW"}, {.text = u"STRONG WARM"}, {.text = u"STRONG RED"},
                                          {.text = u"STRONG RAINBOW"}};
-/* HALATION (halo.c): OFF + four (strength, color, size) presets. */
+/* HALATION (halo.c): OFF, three warm glows, RED LIGHT/MEDIUM/STRONG (cine.c) and two white mists
+ * (FM_MAX_CHOICES is 9: the X-E5 port's MIST LIGHT is left out). */
 static const struct fm_choice halation[] = {{.stock = STOCK_OFF}, {.text = u"SUBTLE"}, {.text = u"MEDIUM"},
-                                            {.text = u"STRONG"}, {.text = u"RED"}, {.text = u"MIST"},
+                                            {.text = u"STRONG"}, {.text = u"RED LIGHT"}, {.text = u"RED MEDIUM"},
+                                            {.text = u"RED STRONG"}, {.text = u"MIST"},
                                             {.text = u"MIST STRONG"}};
 /* FILM BORDERS (borders.c; FujiMod film-borders' STYLE, OFF first). */
 static const struct fm_choice borders[] = {{.stock = STOCK_OFF}, {.text = u"35MM NEGATIVE"}, {.text = u"35MM SLIDE"},
@@ -85,7 +87,7 @@ static const struct fm_choice dcrop_opts[] = {{.stock = STOCK_OFF}, {.text = u"1
 /* Order: leaks.h FM_ITEM_*, grouped by category (below). */
 const struct fm_item fm_items[SETUP_CATEGORY_ITEMS] = {
     {.label = u"LIGHT LEAKS", .count = 7, .initial = 0, .choices = leaks},
-    {.label = u"HALATION", .count = 7, .initial = 0, .choices = halation},
+    {.label = u"HALATION", .count = 9, .initial = 0, .choices = halation},
     {.label = u"FILM BORDERS", .count = 6, .initial = 0, .choices = borders},
     {.label = u"DATE STAMP", .count = 7, .initial = 0, .choices = stamp_styles},
     {.label = u"GRAIN", .count = 5, .initial = 0, .choices = grain_opts},

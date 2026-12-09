@@ -583,7 +583,7 @@ X70_OVERRIDE(menu_registry_lookup);
    wrappers used below (drive-letter paths, 0 = success). */
 #include "api.h"
 
-enum { MODE_READ = 0, MODE_CREATE = 1, SAVED_MAGIC = 0x35584d46 /* "FMX5" */, SAVED_VERSION = 10 };   /* 8: HALATION gains MIST presets; 9: COMPOSE gains ASPECT RATIO (8) + SURROUND VIEW (9), one RECIPE picker (10) */
+enum { MODE_READ = 0, MODE_CREATE = 1, SAVED_MAGIC = 0x35584d46 /* "FMX5" */, SAVED_VERSION = 11 };   /* 8: HALATION gains MIST presets; 9: COMPOSE gains ASPECT RATIO (8) + SURROUND VIEW (9), one RECIPE picker (10); 11: HALATION RED/MIST tiers (version 10 files load, remapped) */
 struct saved {
     uint32_t magic, version, count;
     uint32_t values[FM_MAX_ITEMS];
@@ -916,9 +916,13 @@ static void settings_load(void)
          * even though the save was valid. */
         fm_fs_read(fd, sizeof s, &s, &done);
         fm_fs_close(fd);
-        if (done < SAVED_HEADER || s.magic != SAVED_MAGIC || s.version != SAVED_VERSION)
+        if (done < SAVED_HEADER || s.magic != SAVED_MAGIC || (s.version != SAVED_VERSION && s.version != 10))
             return;
         unsigned n = (done - SAVED_HEADER) / 4;
+        /* Version 10 HALATION: 4 RED, 5 MIST, 6 MIST STRONG. Now 4..6 are RED LIGHT/MEDIUM/STRONG (cine.c)
+         * and 7, 8 MIST, MIST STRONG: RED stays red, the mists keep their look. */
+        if (s.version == 10 && n > FM_ITEM_HALO && (s.values[FM_ITEM_HALO] == 5 || s.values[FM_ITEM_HALO] == 6))
+            s.values[FM_ITEM_HALO] += 2;
         for (unsigned i = 0; i < SETUP_CATEGORY_ITEMS && i < s.count && i < n; ++i)
             if (s.values[i] < fm_items[i].count)
                 values[i] = s.values[i];

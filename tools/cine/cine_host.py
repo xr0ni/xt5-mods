@@ -66,6 +66,12 @@ class Engine:
         self.lib.fm_cine_set_geometry.restype = ctypes.c_int
         self.lib.fm_cine_cells_needed.argtypes = [ctypes.c_uint32, ctypes.c_uint32]
         self.lib.fm_cine_cells_needed.restype = ctypes.c_uint32
+        self.split_api = hasattr(self.lib, 'fm_cine_prepare')     # revisions before the lane split lack it
+        if self.split_api:
+            self.lib.fm_cine_prepare.argtypes = self.lib.fm_cine_apply.argtypes
+            self.lib.fm_cine_prepare.restype = ctypes.c_int
+            self.lib.fm_cine_composite.argtypes = [ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint]
+            self.lib.fm_cine_composite.restype = ctypes.c_uint32
 
     def set_geometry(self, cell, step):
         return self.lib.fm_cine_set_geometry(cell, step)
@@ -73,9 +79,11 @@ class Engine:
     def cells_needed(self, width, height):
         return self.lib.fm_cine_cells_needed(width, height)
 
-    def apply(self, packed, tier, cell=24, step=6, pitch_pad=0, tail=64, map_cells=None):
+    def apply(self, packed, tier, cell=24, step=6, pitch_pad=0, tail=64, map_cells=None, split=0):
         """Run the engine on a copy of packed (H, W/2 uint32). Returns (rc, out). pitch_pad: extra bytes
-        after each row (multiple of 4) filled with guard bytes, as is a tail after the buffer."""
+        after each row (multiple of 4) filled with guard bytes, as is a tail after the buffer. split: run
+        fm_cine_prepare, then fm_cine_composite in chunks of split tile rows, last chunk first, the
+        chunks dealt round the FM_CINE_LANES lanes (the camera's cores), instead of fm_cine_apply."""
         packed = np.ascontiguousarray(packed, dtype=np.uint32)
         h, words = packed.shape
         width = words * 2
@@ -90,7 +98,14 @@ class Engine:
         cells = need if map_cells is None else map_cells
         cmap = np.full(max(cells, 1) + 8, 0xBEEF, dtype=np.uint16)   # 8 sentinel cells after the capacity
         frame = Frame(buf.ctypes.data, width, h, pitch)
-        rc = self.lib.fm_cine_apply(ctypes.byref(frame), tier, cmap.ctypes.data, cells)
+        if split:
+            rows = self.lib.fm_cine_prepare(ctypes.byref(frame), tier, cmap.ctypes.data, cells)
+            rc = rows
+            if rows > 0:
+                chunks = list(range(0, rows, split))[::-1]
+                rc = sum(self.lib.fm_cine_composite(first, split, k % 4) for k, first in enumerate(chunks))
+        else:
+            rc = self.lib.fm_cine_apply(ctypes.byref(frame), tier, cmap.ctypes.data, cells)
         self.set_geometry(24, 6)
         guard_rows = body[:, width * 2:]
         if (guard_rows != GUARD).any() or (buf[h * pitch:] != GUARD).any():

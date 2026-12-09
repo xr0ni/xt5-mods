@@ -43,7 +43,7 @@ placeholder. The LUT Converter image is the app's own window render.</sub>
 | Tab | Row | What it does |
 |---|---|---|
 | **FILM LOOK** | Light Leaks | Analog light-leak and expired-film colour washes |
-| | Halation | Warm highlight bloom, or a Pro-Mist-style diffusion glow |
+| | Halation | Warm highlight bloom (SUBTLE / MEDIUM / STRONG), a CineStill-style red disc around lights (RED LIGHT / MEDIUM / STRONG), or a Pro-Mist-style diffusion glow (MIST / MIST STRONG) |
 | | Film Borders | 35mm negative/slide, instant, thin black, 35-to-120 |
 | | Date Stamp | Retro LED date or time in orange, white or yellow |
 | | Grain | Film grain, weak/strong × small/large |

@@ -11,35 +11,54 @@
  * that would still exceed MAX_CELLS is skipped (no glow, never an overflow). The cubic B-spline
  * compositing hides the coarse cell grid.
  *
- * One row HALATION (items.c): OFF / SUBTLE / MEDIUM / STRONG / RED, each a (strength, color, size)
- * preset. OFF (value 0) adds nothing and is skipped before any work. */
+ * One row HALATION (items.c): OFF, SUBTLE / MEDIUM / STRONG (warm), RED LIGHT / MEDIUM / STRONG and
+ * MIST / MIST STRONG (white). OFF (value 0) adds nothing and is skipped before any work.
+ *
+ * RED tiers: the cine engine (cine.c, from the X-E5 port: the library's red came out as a thin outline,
+ * and cannot make the soft red disc CineStill 800T puts around lights). Its cell map shares memory with
+ * the library's tables and planes (one halation a shot), so a RED shot makes the library build its tables
+ * again; it reads the plane through the cached view and composites its tile rows on all four cores. */
 #include <stdbool.h>
 #include <stdint.h>
 #include "x70_halation.h"
 #include "x70_halation_setting.h"
 #include "leaks.h"
 #include "smp_pool.h"
+#include "scratch.h"
+#include "cine.h"
 
 uint32_t fm_item_value(unsigned item);
 
 /* reduction 64: columns,rows each <= ceil(8192/64) = 128, so cells <= 128*128. */
 enum { REDUCTION = 64, MAX_COLUMNS = 128, MAX_CELLS = MAX_COLUMNS * MAX_COLUMNS };
 
-/* value 1..4 -> (strength, color, size). */
-static const struct { unsigned char strength, color, size; } presets[] = {
-    {X70_HALO_WEAK,   X70_HALO_WARM, X70_HALO_SIZE_REALISTIC},   /* SUBTLE */
-    {X70_HALO_MEDIUM, X70_HALO_WARM, X70_HALO_SIZE_MEDIUM},      /* MEDIUM */
-    {X70_HALO_STRONG, X70_HALO_WARM, X70_HALO_SIZE_LARGE},       /* STRONG */
-    {X70_HALO_STRONG, X70_HALO_RED,  X70_HALO_SIZE_MEDIUM},      /* RED */
-    {X70_HALO_MEDIUM, X70_HALO_NEUTRAL, X70_HALO_SIZE_LARGE},    /* MIST: soft, wide, white diffusion glow */
-    {X70_HALO_STRONG, X70_HALO_NEUTRAL, X70_HALO_SIZE_LARGE},    /* MIST STRONG */
+/* value 1.. -> (strength, color, size, red); red > 0: a RED tier, run by cine.c (tier = red). */
+static const struct { unsigned char strength, color, size, red; } presets[] = {
+    {X70_HALO_WEAK,   X70_HALO_WARM, X70_HALO_SIZE_REALISTIC, 0},   /* SUBTLE */
+    {X70_HALO_MEDIUM, X70_HALO_WARM, X70_HALO_SIZE_MEDIUM, 0},      /* MEDIUM */
+    {X70_HALO_STRONG, X70_HALO_WARM, X70_HALO_SIZE_LARGE, 0},       /* STRONG */
+    {0, 0, 0, FM_CINE_TIER_LIGHT},                                  /* RED LIGHT */
+    {0, 0, 0, FM_CINE_TIER_MEDIUM},                                 /* RED MEDIUM */
+    {0, 0, 0, FM_CINE_TIER_STRONG},                                 /* RED STRONG */
+    {X70_HALO_MEDIUM, X70_HALO_NEUTRAL, X70_HALO_SIZE_LARGE, 0},    /* MIST: soft, wide, white diffusion glow */
+    {X70_HALO_STRONG, X70_HALO_NEUTRAL, X70_HALO_SIZE_LARGE, 0},    /* MIST STRONG */
 };
 
-static struct x70_halo_tables tables;            /* ~68 KB; built once per preset */
-static unsigned short plane0[MAX_CELLS], plane1[MAX_CELLS], plane2[MAX_CELLS], plane3[MAX_CELLS];
-static unsigned int columns_row[MAX_COLUMNS], accumulators[2 * MAX_COLUMNS];
+/* The library's tables (~68 KB, built once per preset) and four planes, or the cine map over the same
+ * 200 KB: the map is 68,908 cells (137,816 bytes) at 7728 x 5152, so no RAM of its own. */
+static union {
+    struct {
+        struct x70_halo_tables tables;
+        unsigned short plane[4][MAX_CELLS];
+    } lib;
+    uint16_t cine_map[1];
+} halo_mem __attribute__((aligned(8)));
+#define tables (halo_mem.lib.tables)
+enum { CINE_MAP_CELLS = sizeof halo_mem / sizeof(uint16_t) };
+static unsigned int columns_row[MAX_COLUMNS];
 static const struct x70_halo_workspace workspace = {
-    {plane0, plane1, plane2, plane3}, MAX_CELLS, columns_row, MAX_COLUMNS,
+    {halo_mem.lib.plane[0], halo_mem.lib.plane[1], halo_mem.lib.plane[2], halo_mem.lib.plane[3]}, MAX_CELLS,
+    columns_row, MAX_COLUMNS,
 };
 static unsigned built_preset;                    /* value the tables were built for, 0 none */
 
@@ -116,6 +135,51 @@ static void halo_rows(uint32_t lane, uint32_t first, uint32_t count, void *arg)
         halo_lit[lane] += n;
 }
 
+/* cine.c's frame reads (FM_CINE_VIEW, mod.json): the cached view with the lines dropped first (earlier
+ * effects wrote the plane), else the plane itself. */
+const volatile void *fm_cine_view(const volatile void *p, uint32_t bytes)
+{
+    const volatile void *view = fm_plane_alias_of(p, bytes);
+    if (!view)
+        return p;
+    fm_scratch_cache(view, bytes, 1);
+    return view;
+}
+
+_Static_assert(FM_SMP_LANES <= FM_CINE_LANES, "a cine row buffer per pool lane");
+static volatile uint32_t cine_lit[FM_SMP_LANES];
+
+static void cine_rows(uint32_t lane, uint32_t first, uint32_t count, void *arg)
+{
+    (void)arg;
+    if (lane < FM_SMP_LANES)
+        cine_lit[lane] += fm_cine_composite(first, count, lane);
+}
+
+/* RED LIGHT / MEDIUM / STRONG. Status as the library's: 4 the map is too small, 5 running, 0 drawn. */
+static void cine_apply(unsigned char *data, uint32_t width, uint32_t height, uint32_t pitch, unsigned tier)
+{
+    const struct fm_cine_frame frame = {data, width, height, pitch};
+    built_preset = 0;                             /* the map overwrites the library's tables */
+    fm_halo_cells = fm_cine_cells_needed(width, height);
+    uint64_t t0 = timer_now();
+    fm_halo_status = 5;
+    int rows = fm_cine_prepare(&frame, tier, halo_mem.cine_map, CINE_MAP_CELLS);
+    if (rows > 0) {
+        for (unsigned l = 0; l < FM_SMP_LANES; ++l)
+            cine_lit[l] = 0;
+        fm_smp_parallel_for((uint32_t)rows, 2, cine_rows, 0);   /* two 24-px tile rows per chunk */
+        rows = (int)(cine_lit[0] + cine_lit[1] + cine_lit[2] + cine_lit[3]);
+    }
+    fm_halo_ticks = (uint32_t)(timer_now() - t0);
+    if (rows < 0) {
+        fm_halo_status = 4;
+        return;
+    }
+    fm_halo_lit = (uint32_t)rows;
+    fm_halo_status = 0;
+}
+
 void fm_halation_apply(const void *descriptor)
 {
     unsigned value = fm_item_value(FM_ITEM_HALO);
@@ -128,6 +192,10 @@ void fm_halation_apply(const void *descriptor)
     fm_halo_status = 2;
     if (!data || ((uintptr_t)data & 7) || (pitch & 7) || (bytes & 7) || pitch < bytes || height < 64 || bytes / 2 > 8192)
         return;
+    if (presets[value - 1].red) {
+        cine_apply(data, bytes / 2, height, pitch, presets[value - 1].red);
+        return;
+    }
 
     if (built_preset != value) {
         struct x70_halo_config config;
@@ -156,7 +224,6 @@ void fm_halation_apply(const void *descriptor)
         return;
     fm_halo_cells = columns * rows;
 
-    (void)accumulators;
     uint64_t t0 = timer_now();
     fm_halo_status = 5;
     extract_sparse(&raster, &tables, &workspace, columns, rows);   /* cheap highlight map, not a full-frame read */

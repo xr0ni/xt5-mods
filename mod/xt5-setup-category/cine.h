@@ -19,9 +19,9 @@
  *    nor written; within a lit tile only words with light are read. Pixels without light keep their
  *    bytes. Frame loads (the camera's still plane is uncached) go out in batches of up to 8.
  *
- * Static state (aarch64): 8.9 KB BSS (row buffers sized for 8192 px at the default cell, encode's bucket
- * table), 4.3 KB of constant tables, 8.9 KB of code at the camera build's -O2 (7.2 KB at -Os). Not
- * reentrant (one frame at a time). */
+ * Static state (aarch64): 9.5 KB BSS (row buffers sized for 8192 px at the default cell, three more
+ * lanes' tile-row words, encode's bucket table), 4.3 KB of constant tables, 8.9 KB of code at the camera
+ * build's -O2 (7.2 KB at -Os). Not reentrant (one frame at a time). */
 #ifndef FM_CINE_H
 #define FM_CINE_H
 #include <stdint.h>
@@ -46,6 +46,16 @@ enum {
  * which case the frame was neither read nor written. A frame narrower or shorter than one cell has no
  * cells and returns 0. */
 int fm_cine_apply(const struct fm_cine_frame *f, unsigned tier, uint16_t *map, uint32_t map_cells);
+
+/* The same in two steps, so the compositing can run on several cores (the X-T5 build). fm_cine_prepare does
+ * fm_cine_apply's checks, the analysis and the blur, and returns the number of tile rows to composite (0: no
+ * cells, nothing to do) or a negative FM_CINE_E* error. fm_cine_composite then runs tile rows
+ * [first, first + count) with lane's own row buffer (lane < FM_CINE_LANES, one caller per lane at a time)
+ * and returns their lit tiles. Tile rows cover disjoint frame rows and only read the map, so any split
+ * gives fm_cine_apply's bytes. The frame and map must stay as they are until the last composite returns. */
+enum { FM_CINE_LANES = 4 };
+int fm_cine_prepare(const struct fm_cine_frame *f, unsigned tier, uint16_t *map, uint32_t map_cells);
+uint32_t fm_cine_composite(uint32_t first, uint32_t count, unsigned lane);
 
 /* Map cells a frame needs: (width / cell) * (height / cell), floor (partial cells are not mapped).
  * Default geometry, 7728 x 5152: 322 * 214 = 68,908 cells (137,816 bytes). */
