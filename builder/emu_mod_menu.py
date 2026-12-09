@@ -248,14 +248,24 @@ def main():
         call(sym['fm_og_label_poll'][0])                                # ...and the label with it
         print('open gate label ok: 5 words, follows OPEN GATE 4K, icons %d + %d + %d B' % sizes)
 
-    # OPEN GATE (og_words.c): one switch, 47 words -- the capture words, the 6.2K live-view set and the
-    # 6.2K container height cell. Section 5 (0x28eb000..0x37a6000) holds most of them and is not in the
-    # emulator, so seed every word with its stock value and give the rect hook's helpers theirs.
+    # OPEN GATE (og_words.c): one switch, 51 words -- the capture words, the 6.2K live-view set, both 4K
+    # HQ frame-rate halves and the 6.2K container height cell. Section 5 (0x28eb000..0x37a6000) holds most
+    # of them and is not in the emulator, so seed every word with its stock value and give the rect hook's
+    # helpers theirs. The playback table is section 6 (the lazy UI stream), so it is seeded here too.
+    if 'fm_og4k_set' in sym:
+        for _pg in (0x57DB000,):                     # the player's two size tables, one page
+            try:
+                uc.mem_map(_pg, 0x1000)
+            except UcError:
+                pass
+        for _at, _st in ((0x057DBEE8, 0x00F00140), (0x057DBEEC, 0x00000001),
+                         (0x057DB000, 0x00700140), (0x057DB004, 0x00000001)):
+            uc.mem_write(_at, struct.pack('<I', _st))
     if 'fm_og4k_set' in sym:
         _base, _size = sym['og4k']
-        assert _size == 47 * 12, _size
+        assert _size == 51 * 12, _size
         _words = []
-        for _i in range(47):
+        for _i in range(51):
             _a, _s, _p = struct.unpack('<3I', uc.mem_read(_base + _i * 12, 12))
             _words.append((_a, _s))
         for a, stock in _words:                      # every word stock, so the fail-closed check passes
@@ -288,6 +298,19 @@ def main():
                 _at = 0x033936E8 + _i * 8 + _slot * 4
                 assert struct.unpack('<I', uc.mem_read(_at, 4))[0] == _row, \
                     'pair %d slot %d must name row %d' % (157 + _i, _slot, _row)
+        # both 4K HQ frame-rate halves: 25p / 29.97p must leave the 16:9 standby rows too
+        for _i, _row in enumerate((211, 212)):
+            for _slot in (0, 1):
+                _at = 0x03393948 + _i * 8 + _slot * 4
+                assert struct.unpack('<I', uc.mem_read(_at, 4))[0] == _row, \
+                    'pair %d slot %d must name row %d' % (233 + _i, _slot, _row)
+        # playback: the player's two size tables must accept 3264x2160
+        for _at, _v, _what in ((0x057DBEE8, 0x08700CC0, 'play row 1 = 3264x2160'),
+                               (0x057DBEEC, 0x00000009, 'play row 1 code 9'),
+                               (0x057DB000, 0x08700CC0, 'class row 4 = 3264x2160'),
+                               (0x057DB004, 0x00000006, 'class row 4 = class 6')):
+            assert struct.unpack('<I', uc.mem_read(_at, 4))[0] == _v, _what
+        assert struct.unpack('<I', uc.mem_read(sym['fm_og_play_applied'][0], 4))[0] == 4, '4 play words'
         # the 6.2K icon becomes [6.2K]3:2 with the same single switch
         if 'fm_og_label_poll' in sym and 'og_icon_62k' in sym:
             call(sym['fm_og_label_poll'][0])
@@ -298,6 +321,20 @@ def main():
         assert struct.unpack('<I', uc.mem_read(cell, 4))[0] == 3510, 'the 6.2K cell must revert with open gate'
         assert struct.unpack('<I', uc.mem_read(reread, 4))[0] == 0x0DB81860, 'readout height not restored'
         assert struct.unpack('<I', uc.mem_read(sym['fm_og6k_on'][0], 4))[0] == 0, '6K flag must clear'
+        # playback words revert with it, and a playback fault must NOT disable open gate: the two tables
+        # are independent because the playback stock words are section 6 and cannot be re-derived here.
+        assert struct.unpack('<I', uc.mem_read(0x057DBEE8, 4))[0] == 0x00F00140, 'play row 1 not restored'
+        assert struct.unpack('<I', uc.mem_read(0x057DB000, 4))[0] == 0x00700140, 'class row 4 not restored'
+        assert struct.unpack('<I', uc.mem_read(sym['fm_og_play_applied'][0], 4))[0] == 0, 'play words not cleared'
+        uc.mem_write(0x057DBEE8, struct.pack('<I', 0xDEADBEEF))        # a foreign playback word
+        assert call(sym['fm_og4k_set'][0], 1) == 1, 'a playback mismatch must not refuse open gate'
+        assert struct.unpack('<I', uc.mem_read(0x03381F90, 4))[0] == 0x10401860, 'open gate words must apply'
+        assert struct.unpack('<I', uc.mem_read(sym['fm_og_play_fault_site'][0], 4))[0] == 0x057DBEE8, \
+            'the playback fault site must be recorded'
+        assert struct.unpack('<I', uc.mem_read(sym['fm_og_play_applied'][0], 4))[0] == 0, 'play words refused'
+        assert struct.unpack('<I', uc.mem_read(0x057DB000, 4))[0] == 0x00700140, 'a refused table writes nothing'
+        uc.mem_write(0x057DBEE8, struct.pack('<I', 0x00F00140))
+        assert call(sym['fm_og4k_set'][0], 0) == 1, 'open gate off refused (2)'
         if 'fm_og_label_poll' in sym and 'og_icon_62k' in sym:
             call(sym['fm_og_label_poll'][0])
             assert struct.unpack('<I', uc.mem_read(0x58E9E8, 4))[0] == 0x005DFA38, \
@@ -333,7 +370,7 @@ def main():
             assert call(sym['fm_og4k_set'][0], 0) == 1 and rd(reread) == 0x0DB81860 and rd(cell) == 3510, 'off again'
             assert rd(sym['fm_og_deferred'][0]) == 2, rd(sym['fm_og_deferred'][0])
             print('open gate movie ok: ON and OFF in MOVIE held until out of it, reload re-apply waits too')
-        print('open gate ok: one switch, 47 words, 6.2K cell + live-view set, all reverts')
+        print('open gate ok: one switch, 51 words, 6.2K cell + live-view set + both 4K fps halves, all reverts')
 
     # The DISP rect hook (fm_og4k_rect). The stock picker's answer decides which plane the rect is for:
     # column 2 = 960x640 (standby, w2 == 0), column 6 = 960x540 (recording) where column 1 is the 1.19x

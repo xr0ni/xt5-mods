@@ -114,6 +114,15 @@ static const struct og_word og4k[] = {
     {0x0339395cu, 0x000000ddu, 0x000000d5u},
     {0x03393960u, 0x000000deu, 0x000000d6u},
     {0x03393964u, 0x000000deu, 0x000000d6u},
+    /* 4K HQ standby readout rows, pairs 233 (25p) and 234 (29.97p): the other half of the frame rates.
+     * Without these, open gate's live view only expands at 24p and 23.98p -- 25p and 29.97p stayed on
+     * readout 22 (16:9). Same pattern as 24p/23.98p: standby row = record row + 8, same fps code, same
+     * sensor mode 0x3f. Rows 211/212 resolve to readout 20, like 213/214. x70view open_gate_lv_25_30,
+     * which his README lists as untested; the row arithmetic is verified in this image. */
+    {0x03393948u, 0x000000dbu, 0x000000d3u},   /* pair 233 slot 0: 219 -> 211 */
+    {0x0339394cu, 0x000000dbu, 0x000000d3u},   /* pair 233 slot 1 */
+    {0x03393950u, 0x000000dcu, 0x000000d4u},   /* pair 234 slot 0: 220 -> 212 */
+    {0x03393954u, 0x000000dcu, 0x000000d4u},   /* pair 234 slot 1 */
     /* 6.2K standby readout rows, pairs 157-160 (29.97 / 25 / 24 / 23.98p), both slots: rows 219-222
      * (readout 22, 16:9) -> the 6.2K record rows 207-210 (readout 20, the enlarged 3:2 window; same fps
      * codes 8 / 6 / 5 / 5). This is the pair set the 4K HQ words above do not cover, and the reason 6.2K
@@ -138,10 +147,11 @@ static const struct og_word og4k[] = {
      * re-apply of its own. */
     {0x01acf2d0u, 0x00000db6u, 0x00001040u},   /* 6.2K container height 3510 -> 4160 */
 };
-enum { OG_BASE = 46 };                                    /* the words OPEN GATE always writes */
+enum { OG_BASE = 50 };                                    /* the words OPEN GATE always writes */
 enum { OG_COUNT = (unsigned)(sizeof og4k / sizeof og4k[0]) };
-_Static_assert(sizeof og4k / sizeof og4k[0] == 47,
-               "46 open-gate words (incl. the 6.2K live-view set) + the 6.2K height cell");
+_Static_assert(sizeof og4k / sizeof og4k[0] == 51,
+               "50 open-gate words (incl. the 6.2K live-view set and both 4K HQ frame-rate halves) "
+               "+ the 6.2K height cell");
 
 /* Stock words the live-view path depends on. If any differs from 4.31, refuse to override. */
 static const struct og_word og_lv_stock[] = {
@@ -248,6 +258,89 @@ static int in_movie(void)
 }
 static int og_set_now(int on);
 
+/* ---- OPEN GATE playback: the player's two size tables (og_play_apply) --------------------------
+ * Without this the camera answers "READ ERROR" on an open gate clip: the player's clip check
+ * 0x56dde3c returns 2 when the clip's w x h is not a row of the play size table, and 0x56dcfe0 picks
+ * the picture box from the movie class table. Both tables are in the lazy UI stream at 0x4e70000, i.e.
+ * SECTION 6 -- not in ffboot.bin, so the stock words below are his (x70view open_gate_playback) and
+ * cannot be re-derived here. That is exactly why this is its own table: og_apply refuses the WHOLE
+ * table on one foreign word, and four unverifiable section-6 words must not be able to disable open
+ * gate. A mismatch here only loses playback, and fm_og_play_fault_site names the word.
+ *
+ *   0x57dbee0 play size table, 8-byte rows {s16 w, s16 h, u32 code}, scanned by 0x56ea8d0
+ *     row 1  320x240 code 1 -> 3264x2160 code 9   (no X-T5 movie is 320x240; code 9 is 3840x2160's)
+ *   0x57dafd0 movie class table, 12-byte rows {s16 w, s16 h, u32 class, u32 aspect 16.16}
+ *     row 4  320x112 class 1 -> 3264x2160 class 6  (the 4K class; aspect stays 0, so the picture box is
+ *             the clip's own w x h rather than a 16:9 box)
+ * 3264x2160 is this build's 4K HQ output. 6240x4160 (6.2K) is still refused: it would need a spare row
+ * in the same table and the table cannot be read without a camera. */
+enum { OG_PLAY_COUNT = 4 };
+static const struct og_word og_play[OG_PLAY_COUNT] = {
+    {0x057dbee8u, 0x00f00140u, 0x08700cc0u},   /* play row 1: 320x240  -> 3264x2160 */
+    {0x057dbeecu, 0x00000001u, 0x00000009u},   /* play row 1: code 1   -> code 9 */
+    {0x057db000u, 0x00700140u, 0x08700cc0u},   /* class row 4: 320x112 -> 3264x2160 */
+    {0x057db004u, 0x00000001u, 0x00000006u},   /* class row 4: class 1 -> class 6 */
+};
+volatile uint32_t fm_og_play_applied, fm_og_play_fault_site, fm_og_play_fault_word;
+
+/* Same fail-closed rule, own fault record, own pages. Never returns anything the caller acts on. */
+static void og_play_apply(int on)
+{
+    uint32_t want[OG_PLAY_COUNT];
+    unsigned n;
+
+    for (n = 0; n < OG_PLAY_COUNT; ++n) {
+        want[n] = on ? og_play[n].patched : og_play[n].stock;
+        uint32_t now = *(const volatile uint32_t *)(uintptr_t)og_play[n].addr;
+        if (now != og_play[n].stock && now != og_play[n].patched) {
+            fm_og_play_fault_site = og_play[n].addr;   /* nothing written; open gate is unaffected */
+            fm_og_play_fault_word = now;
+            fm_og_play_applied = 0;
+            return;
+        }
+    }
+    fm_og_play_fault_site = 0;
+    fm_og_play_fault_word = 0;
+
+    unsigned todo = 0;
+    for (n = 0; n < OG_PLAY_COUNT; ++n)
+        if (*(const volatile uint32_t *)(uintptr_t)og_play[n].addr != want[n])
+            ++todo;
+    if (!todo) {
+        fm_og_play_applied = on ? OG_PLAY_COUNT : 0;
+        return;
+    }
+
+    /* The tables are read by the UI task, so map their pages RWX and flush the D-cache (data, no
+     * I-cache needed). One page covers all four words: 0x57dbxxx and 0x57daxxx are different pages. */
+    uintptr_t pages[2];
+    unsigned npages = 0;
+    for (n = 0; n < OG_PLAY_COUNT; ++n) {
+        uintptr_t page = (uintptr_t)og_play[n].addr & ~(uintptr_t)(OG_PAGE - 1);
+        unsigned seen = 0;
+        for (unsigned j = 0; j < npages; ++j)
+            if (pages[j] == page) { seen = 1; break; }
+        if (!seen && npages < 2)
+            pages[npages++] = page;
+    }
+    for (n = 0; n < npages; ++n)
+        if (OG_MAPPER(pages[n], OG_PAGE, OG_RWX))
+            return;
+
+    for (n = 0; n < OG_PLAY_COUNT; ++n) {
+        volatile uint32_t *site = (volatile uint32_t *)(uintptr_t)og_play[n].addr;
+        if (*site != want[n])
+            *site = want[n];
+    }
+    OG_DCACHE();
+
+    unsigned ok = 0;
+    for (n = 0; n < OG_PLAY_COUNT; ++n)
+        if (*(const volatile uint32_t *)(uintptr_t)og_play[n].addr == want[n])
+            ++ok;
+    fm_og_play_applied = on ? ok : 0;         /* a revert leaves nothing patched, whatever it verified */
+}
+
 int fm_og4k_set(int on)
 {
     og_want = on ? 1u : 0u;
@@ -287,6 +380,7 @@ static int og_set_now(int on)
     fm_og6k_on = fm_og4k_on;
     if (!on)
         fm_og4k_applied = 0;
+    og_play_apply(on);                        /* independent table: its refusal never disables open gate */
     return ok;
 }
 
@@ -317,6 +411,7 @@ void fm_og4k_poll(void)
         ++fm_og4k_reinstalls;                 /* the reload reverted them; put them back */
     else
         fm_og4k_applied = 0;
+    og_play_apply(1);                         /* the lazy UI stream reloads with section 5/6 too */
 }
 
 /* ---- live-view display rect ---------------------------------------------------------------- */

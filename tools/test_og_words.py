@@ -69,8 +69,8 @@ def main(argv):
 
     words = parse_words(SRC.read_text(encoding="utf-8"))
     print(f"parsed {len(words)} words from og_words.c")
-    if len(words) != 47:
-        print(f"  FAIL: expected 46 base (incl. the 6.2K live-view set) + 1 6.2K cell, got {len(words)}")
+    if len(words) != 51:
+        print(f"  FAIL: expected 50 base (6.2K live-view set + both 4K HQ fps halves) + 1 6.2K cell, got {len(words)}")
         fail += 1
 
     for addr, stock, patched in words:
