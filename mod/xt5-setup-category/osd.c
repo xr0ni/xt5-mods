@@ -237,10 +237,31 @@ static bool shooting_screen(void)
     return cur == UI_MODE_REC;
 }
 
+/* Section 5 reload (mod/xt5-core/core.c, rehook): the camera puts APP_B back from flash ~21.5-25 s after
+ * power-on, undoing 14 of our hook words (opening MODS, its input, every still effect). This hook is in
+ * APP_A, which is never reloaded, and runs on every displayed frame, so it asks the core to check them each
+ * time: 14 word reads while all is well. The core writes the slot at load (XCAPE.BIN header, last word). */
+uint32_t (*volatile fm_core_rehook)(void);
+volatile uint32_t fm_rehooks, fm_rehook_refused;   /* for DIAG.TXT */
+
+static void rehook_check(void)
+{
+    uint32_t (*rehook)(void) = fm_core_rehook;
+    uint32_t r = rehook ? rehook() : 0;
+    if (r < 2)
+        return;
+    if (r == 2)
+        ++fm_rehooks;
+    else
+        ++fm_rehook_refused;
+    fm_trace(FM_EV_REHOOK, r, fm_osd_frames);
+}
+
 int fm_osd_install(int row, const void *buffer_row, void *primary, uint16_t *lengths, int zero, int arg5)
 {
     const uint16_t *size = buffer_row;
     ++fm_osd_frames;
+    rehook_check();                           /* first: the hooks below and the still path rely on them */
     fm_menu_park();                           /* menu.c: MENU closed inside MOD MENU */
     if (!*(const volatile uint32_t *)(menu_cursor + 0x1ab8))
         ++fm_osd_closed_frames;

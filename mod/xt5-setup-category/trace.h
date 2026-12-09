@@ -68,7 +68,8 @@
     X(SMP)             /* a row pass on the pool: a = chunks lane 0 | lane 1 << 16, b = lane 2 | lane 3 << 16 */ \
     X(SMP_LATE)        /* workers not done within the wait limit: a = worker mask, b = pass */ \
     X(CARD_FREE)       /* a card slot's free-sector count changed: a = slot 1, b = slot 2 */ \
-    X(CARD_SAVED)      /* card guard released by the save signal: a = ms since the last still step */
+    X(CARD_SAVED)      /* card guard released by the save signal: a = ms since the last still step */ \
+    X(REHOOK)          /* hook words put back after the section 5 reload: a = 2 installed again, 3 refused, b = OSD frame */
 
 #define FM_TRACE_ENUM(name) FM_EV_##name,
 enum fm_trace_event { FM_TRACE_EVENTS(FM_TRACE_ENUM) FM_EV_COUNT };

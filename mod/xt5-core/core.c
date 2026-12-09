@@ -11,7 +11,9 @@
  *      mapped RWX before any write, still-old words are written, then D-cache clean (0x14c9780,
  *      whole-cache clean) and I-cache invalidate (0x5b890);
  *   4. forwards this and every later lookup to the image's lookup (header), re-checking the words on
- *      lookups with MENU open (stock code can be restored behind us).
+ *      lookups with MENU open (stock code can be restored behind us);
+ *   5. hands the image its re-check (rehook below) through the slot the header's last word names, so
+ *      hooks the section 5 reload puts back are installed again without anyone opening MENU.
  * Any failure leaves the camera stock (the static MOD MENU row opens POWER MANAGEMENT's id 191 page,
  * whose leaves then answer stock) and is not retried until the next boot.
  * docs/research-heap-allocator.md: 0x400000..0x600000 is one EL1 RWX write-back block. */
@@ -161,6 +163,52 @@ static bool install(void)
     return true;
 }
 
+/* Section 5 reload. The camera puts APP_B (0x28eb000..0x3400000) back from flash about 21.5-25 s after
+ * power-on, and maybe later (x70view payload runtime, "Re-check after the section 5 reload": camera
+ * FFLDR logs see it), and 14 of the hook words are there: the Xcape open and input hooks, the menu entry
+ * words and every still hook. The image calls rehook on each OSD frame (its hook there is APP_A, which is
+ * never reloaded), the boot tick on each UI mode commit. A word read back at its stock value in two
+ * checks in a row has the whole install run again: every word must read stock or ours, pages mapped
+ * before the writes, only stock words written, then the caches. A word that is neither (a reload caught
+ * mid-copy, or code we do not know) makes install refuse and write nothing; the next check tries again.
+ * One install at a time: the GUI, UI and mode tasks can all get here. */
+static volatile uint32_t install_busy, stock_checks;
+uint32_t fm_core_rehooks, fm_core_rehook_refused;   /* reinstalls done / refused (some word neither) */
+
+static bool any_stock(void)
+{
+    for (unsigned i = 0; i < word_count; ++i)
+        if (*(const volatile uint32_t *)words[i].address == words[i].old)
+            return true;
+    return false;
+}
+
+static bool install_once(void)
+{
+    if (__atomic_exchange_n(&install_busy, 1, __ATOMIC_ACQUIRE))
+        return false;                             /* another task is installing: it writes the same words */
+    bool ok = install();
+    __atomic_store_n(&install_busy, 0, __ATOMIC_RELEASE);
+    if (ok)
+        ++fm_core_rehooks;
+    else
+        ++fm_core_rehook_refused;
+    return ok;
+}
+
+/* 0 every word ours, 1 a stock word seen once (wait for the next check), 2 installed again, 3 refused. */
+static uint32_t rehook(void)
+{
+    if (state != LOADED || !any_stock()) {
+        stock_checks = 0;
+        return 0;
+    }
+    if (++stock_checks < 2)
+        return 1;
+    stock_checks = 0;
+    return install_once() ? 2 : 3;
+}
+
 static bool load(void)
 {
     static const char paths[2][24] = {"A:\\FUJIMOD\\XCAPE.BIN", "B:\\FUJIMOD\\XCAPE.BIN"};
@@ -187,6 +235,9 @@ static bool load(void)
             break;
         flush_range(BASE, BASE + SIZE);
         word_count = h.words;
+        /* The image's rehook slot (its last header word: offset from BASE, 0 = an image without one). */
+        if (h.reserved && !(h.reserved & 7) && (uint64_t)h.reserved + 8 <= h.region_bytes)
+            *(volatile uint64_t *)(BASE + h.reserved) = (uintptr_t)rehook;
         ok = true;
     } while (0);
     fs_file_close(fd);
@@ -219,6 +270,8 @@ void *menu_registry_lookup(int id, unsigned flags)
                 if (load())
                     state = LOADED;
             }
+        } else {
+            rehook();                              /* section 5 reload: checked on each mode commit too */
         }
         boot_diag();                               /* BOOT DIAG: log state every mode commit (even after load) */
         return 0;                                  /* never a real registry id -> no menu side effects, no flicker */
@@ -229,12 +282,8 @@ void *menu_registry_lookup(int id, unsigned flags)
     }
     if (state != LOADED)
         return stock_lookup(id);
-    if (menu_open())
-        for (unsigned i = 0; i < word_count; ++i)
-            if (*(const volatile uint32_t *)words[i].address == words[i].old) {
-                install();
-                break;
-            }
+    if (menu_open() && any_stock())
+        install_once();
     return image_lookup(id, flags);
 }
 X70_OVERRIDE(menu_registry_lookup);

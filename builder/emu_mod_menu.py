@@ -286,6 +286,62 @@ def main():
         jpeg_check(uc, call, sym, items)
     if not core_dir:
         loader_check(uc, call, patches)
+    else:
+        reload_check(uc, call, sym, patches, lookup)
+
+
+def reload_check(uc, call, sym, patches, core_lookup):
+    """The section 5 reload (core.c rehook): the camera puts APP_B back from flash ~21.5-25 s after power-on.
+    With every hook word back at stock, MENU closed: one OSD frame only notes it, the second installs every
+    word again (DIAG counter, REHOOK trace). A word that is neither stock nor ours (a reload caught mid-copy)
+    makes the install refuse and write nothing until it reads stock again. The UI mode tick re-checks too."""
+    word = lambda a: struct.unpack('<I', uc.mem_read(a, 4))[0]
+    u32 = lambda name: word(sym[name][0])
+    hooks = [w for w in patches['words'] if w['address'] != v7.LOOKUP_ENTRY]
+    reloaded = [w for w in hooks if 0x28EB000 <= w['address'] < 0x3400000]
+    assert len(reloaded) == len(hooks) - 1, 'every hook but the OSD one is in section 5'
+    assert struct.unpack('<Q', uc.mem_read(sym['fm_core_rehook'][0], 8))[0], 'core wrote the rehook slot'
+    target, row = sym['fm_osd_install'][0], 0x61100000
+    uc.mem_write(0x1478DC8, struct.pack('<II', 0x52800540, RET))     # osd_install_plane stub
+    uc.mem_write(row, struct.pack('<HH', 0, 0))                      # no plane to draw
+    uc.mem_write(CURSOR + 0x1AB8, struct.pack('<I', 0))              # MENU closed: the old path never ran here
+
+    def frame():
+        assert call(target, 0, row, 0, 0, 0, 7) == 42
+
+    def reload():
+        for w in reloaded:
+            uc.mem_write(w['address'], struct.pack('<I', w['old']))
+
+    def ours():
+        return all(word(w['address']) == w['new'] for w in hooks)
+
+    assert ours()
+    frame()
+    assert ours() and u32('fm_rehooks') == 0, 'nothing to do while every word is ours'
+    done = u32('fm_rehooks')
+    reload()
+    frame()
+    assert all(word(w['address']) == w['old'] for w in reloaded), 'one stock sighting waits for the next check'
+    frame()
+    assert ours() and u32('fm_rehooks') == done + 1, 'second frame: every word installed again'
+    # Caught mid-copy: one word is neither stock nor ours -> nothing is written, the next good read installs.
+    reload()
+    odd = reloaded[len(reloaded) // 2]
+    uc.mem_write(odd['address'], struct.pack('<I', 0xD503201F))      # nop
+    frame(), frame(), frame()
+    assert all(word(w['address']) == (0xD503201F if w is odd else w['old']) for w in reloaded), 'refused: no writes'
+    assert u32('fm_rehook_refused') >= 1
+    uc.mem_write(odd['address'], struct.pack('<I', odd['old']))
+    frame(), frame()
+    assert ours() and u32('fm_rehooks') == done + 2
+    # The UI mode tick (loader.S mode_entry, id -1) checks as well: playback and back, no OSD frame needed.
+    reload()
+    call(core_lookup, 0xFFFFFFFF, 0, count=50_000_000)
+    call(core_lookup, 0xFFFFFFFF, 0, count=50_000_000)
+    assert ours(), 'mode tick reinstalled'
+    print(f'reload ok: {len(reloaded)} section 5 hook words put back to stock are installed again on the second OSD '
+          f'frame with MENU closed, nothing is written while one word is unknown, and the mode tick re-checks too')
 
 
 def jpeg_check(uc, call, sym, items):

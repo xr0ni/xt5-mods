@@ -2,9 +2,10 @@
 """FUJIMOD/XCAPE.BIN from an image-mode build of the mod at the arena (tools/build_mod_sd.sh).
 
 Layout (mod/xt5-core/core.c reads it): header {u32 'XCP1', u32 version 1, u64 base, u32 image bytes,
-u32 region bytes, u64 lookup, u32 words, u32 0}, then the hook words {u64 address, u32 old, u32 new}
+u32 region bytes, u64 lookup, u32 words, u32 rehook}, then the hook words {u64 address, u32 old, u32 new}
 (every manifest word except the menu_registry_lookup override: the core owns that entry), then the
-image (region.bin). The core copies the image to base and installs the words.
+image (region.bin). The core copies the image to base and installs the words. rehook: the offset from base
+of the image's fm_core_rehook slot (osd.c), where the core puts its re-check for the section 5 reload; 0 none.
 
 usage: python build_xcape.py MOD_SD_BUILD_DIR OUT_FILE
 """
@@ -32,11 +33,14 @@ def main():
     for w in words:
         assert w['kind'] in ('insn', 'bl', 'b', 'word'), w
     table = b''.join(struct.pack('<QII', int(w['address'], 16), int(w['old'], 16), int(w['new'], 16)) for w in words)
-    header = struct.pack('<IIQIIQII', 0x31504358, 1, BASE, len(image), SIZE, lookup, len(words), 0)
+    syms = {f[3]: int(f[0], 16) for f in (l.split() for l in open(os.path.join(build, 'mods.sym.txt'))) if len(f) == 4}
+    rehook = syms['fm_core_rehook'] - BASE if 'fm_core_rehook' in syms else 0
+    assert rehook % 8 == 0 and rehook + 8 <= SIZE, hex(rehook)
+    header = struct.pack('<IIQIIQII', 0x31504358, 1, BASE, len(image), SIZE, lookup, len(words), rehook)
     blob = header + table + image
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     open(out, 'wb').write(blob)
-    print(f'XCAPE.BIN {len(blob)} bytes: image {len(image)} at {BASE:#x}, lookup {lookup:#x}, {len(words)} hook words '
+    print(f'XCAPE.BIN {len(blob)} bytes: image {len(image)} at {BASE:#x}, lookup {lookup:#x}, rehook slot +{rehook:#x}, {len(words)} hook words '
           f'({", ".join(w["name"] for w in words)})')
 
 

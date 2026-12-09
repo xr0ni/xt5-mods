@@ -447,6 +447,7 @@ void fm_clock_sync(void);
 extern uint32_t fm_clock_rtc_result, fm_clock_syncs;
 extern uint64_t fm_clock_hz, fm_clock_ticks;
 extern uint32_t fm_halo_status, fm_halo_cells, fm_halo_lit, fm_halo_ticks;
+extern volatile uint32_t fm_rehooks, fm_rehook_refused;   /* osd.c: section 5 reload reinstalls */
 extern volatile uint32_t fm_grain_ticks[3], fm_grain_rows, fm_grain_runs;
 extern volatile uint32_t fm_tone_runs, fm_tone_ticks, fm_merge_runs, fm_merge_ticks;  /* tone.c: split-tone + merged grain+tone (raw cntvct ticks) */
 extern volatile uint32_t fm_xpan_dsq, fm_xpan_dsq_ticks;                               /* xpan.c: desqueeze runs + last run ticks */
@@ -1345,6 +1346,7 @@ static void diag_menu(bool open, unsigned flags, int id, const void *caller)
     put(" parks"), put_number(fm_menu_parks, 10);
     put(" clock rtc"), put_number(fm_clock_rtc_result, 16), put(" hz"), put_number(fm_clock_hz, 10);
     put(" ticks"), put_number(fm_clock_ticks, 16), put(" syncs"), put_number(fm_clock_syncs, 10);
+    put(" rehook"), put_number(fm_rehooks, 10), put(" refused"), put_number(fm_rehook_refused, 10);
     put(" halo st"), put_number(fm_halo_status, 10), put(" cells"), put_number(fm_halo_cells, 10);
     put(" lit"), put_number(fm_halo_lit, 10), put(" ticks"), put_number(fm_halo_ticks, 10);
     put(" recipe st"), put_number(fm_recipe_status, 10), put(" w"), put_number(fm_recipe_writes, 10);
