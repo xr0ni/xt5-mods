@@ -11,6 +11,7 @@
 #define FM_UI_MODE_REC         3u
 /* The stock UI's pending screen-change request (= the ring's +0xc; 0 none): Xcape doesn't open while one is pending. */
 #define FM_UI_PENDING_ADDR     0x025f4f24u
+#define FM_MOVIE_FLAG_ADDR     0x04ab717cu   /* byte: 1 while the camera is in MOVIE (og_words.c, framing.c) */
 /* Kernel page-table arena (allocator 0x58bc0): first page and the bump index cell. */
 #define FM_TABLE_FIRST         0x000be000u
 #define FM_TABLE_INDEX_ADDR    0x000a4338u

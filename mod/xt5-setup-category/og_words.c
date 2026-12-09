@@ -212,7 +212,40 @@ static int og_apply(int on)
     return ok == OG_COUNT;
 }
 
+/* MODS: OPEN GATE changes only outside MOVIE. The words set the sensor readout, frame timing and ISP
+ * geometry that movie mode is built from; changing them under a running movie stream (turning OPEN GATE
+ * off in 4K HQ) left the camera stuck with the green lamp blinking until a battery pull (camera test
+ * 2026-12-09). So a change made in MOVIE is held (og_want) and written by fm_og4k_poll once the camera is
+ * out of MOVIE; the next time it enters MOVIE the mode is set up from the new words. The re-apply after
+ * the section 5 reload waits the same way. The shooting-screen label follows the words (og_label.c). */
+int fm_og_label_set(int on);
+static volatile uint32_t og_want;              /* the OPEN GATE row: 1 on */
+volatile uint32_t fm_og_deferred;              /* changes held while in MOVIE (for DIAG) */
+static int in_movie(void)
+{
+    return *(const volatile uint8_t *)(uintptr_t)FM_MOVIE_FLAG_ADDR == 1;
+}
+static int og_set_now(int on);
+
 int fm_og4k_set(int on)
+{
+    og_want = on ? 1u : 0u;
+    if (og_want == fm_og4k_on) {
+        fm_og_label_set((int)fm_og4k_on);
+        return 1;
+    }
+    if (in_movie()) {
+        ++fm_og_deferred;
+        return 1;                             /* fm_og4k_poll writes it once out of MOVIE */
+    }
+    int ok = og_set_now((int)og_want);
+    fm_og_label_set((int)fm_og4k_on);
+    if (!ok)
+        og_want = fm_og4k_on;                 /* refused (a foreign word): no retry every poll */
+    return ok;
+}
+
+static int og_set_now(int on)
 {
     if (on) {
         /* The display-rect hook calls three stock helpers. If any is not the 4.31 word, refuse: the hook
@@ -240,6 +273,11 @@ int fm_og4k_set(int on)
 
 void fm_og4k_poll(void)
 {
+    if (og_want != fm_og4k_on) {              /* a change held while in MOVIE */
+        if (!in_movie())
+            fm_og4k_set((int)og_want);
+        return;
+    }
     if (!fm_og4k_on)
         return;
     /* A section-5 reload reverts its words behind our back, so fm_og4k_applied cannot be trusted here --
@@ -252,6 +290,8 @@ void fm_og4k_poll(void)
                                                * the reload never touches, so one sentinel covers both */
         return;
     }
+    if (in_movie())
+        return;                               /* not under a running movie stream: after it */
     if (og_apply(1))
         ++fm_og4k_reinstalls;                 /* the reload reverted them; put them back */
     else

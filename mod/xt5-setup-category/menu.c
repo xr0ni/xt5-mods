@@ -944,8 +944,7 @@ static void settings_load(void)
      * fm_og4k_poll, because section 5 reloads 21.5-25 s after power-on.) The "[4K]3:2" label is part of
      * open gate, so it is set from the same value rather than having a setting of its own. */
     if (values[FM_ITEM_OG4K]) {
-        fm_og4k_set(1);
-        fm_og_label_set(1);
+        fm_og4k_set(1);                       /* the label follows the words (held while in MOVIE) */
     } else {
         fm_og_label_set(0);               /* a saved OFF must undo the RAM default */
     }
@@ -1497,8 +1496,7 @@ void fm_setup_category_apply(unsigned setting, unsigned row)
     if (i == FM_ITEM_LUT)
         fm_lut_select(row);                   /* read the table now, not at the first shot */
     if (i == FM_ITEM_OG4K) {
-        fm_og4k_set(row != 0);                /* capture words + the 6.2K container cell */
-        fm_og_label_set(row != 0);            /* the "[4K]3:2" / "[6.2K]3:2" labels */
+        fm_og4k_set(row != 0);                /* words + 6.2K cell + labels; held while in MOVIE (og_words.c) */
     }
 #if FM_DIAG
     static char lut_text[640];

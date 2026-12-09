@@ -87,7 +87,7 @@ static const char *const help[SETUP_CATEGORY_ITEMS] = {
     "Eases highlights into white", "Tints shadows and highlights apart", "Centred crop, saved at its own size",
     "A .cube look from FUJIMOD/LUTS on the card",
     "Then pick NOSTALGIC NEG: the LUT is the film",
-    "3:2 video: 4K HQ and 6.2K use the full sensor height",
+    "3:2 4K HQ and 6.2K video. Takes effect in STILL mode",
 };
 
 /* Values in Title Case, in each item's choice order (items.c). A count mismatch falls back to items.c. */

@@ -149,6 +149,11 @@ def main():
             HALO_HEAP = 0x7D000000
             uc.mem_map(HALO_HEAP, 0x40000)
             uc.mem_write(sym['fm_halo_mem'][0], struct.pack('<Q', HALO_HEAP))
+        try:                                        # FM_MOVIE_FLAG_ADDR's page: 0 = not in MOVIE (badge, OPEN GATE)
+            uc.mem_map(0x4AB7000, 0x1000)
+        except UcError:
+            pass
+        uc.mem_write(0x04AB717C, struct.pack('<I', 0))
 
     # OPEN GATE 3:2 label (og_label.c). Its four sites are section 6 / the icon table, which ffboot.bin
     # does not carry, so the emulator supplies his 4.31 stock words there; the GVFF resources ARE in the
@@ -288,6 +293,37 @@ def main():
             call(sym['fm_og_label_poll'][0])
             assert struct.unpack('<I', uc.mem_read(0x58E9E8, 4))[0] == 0x005DFA38, \
                 'the 6.2K icon must go back to stock'
+        # MODS: never under a running movie stream. In MOVIE a change is held; it is written once out of MOVIE
+        # (fm_og4k_poll), and so is the re-apply after the section 5 reload.
+        if 'fm_og_deferred' in sym:
+            MOVIE = 0x04AB717C
+            rd = lambda a: struct.unpack('<I', uc.mem_read(a, 4))[0]
+            uc.mem_write(MOVIE, struct.pack('<I', 1))
+            assert call(sym['fm_og4k_set'][0], 1) == 1 and rd(reread) == 0x0DB81860, 'ON in MOVIE must be held'
+            call(sym['fm_og4k_poll'][0])
+            assert rd(reread) == 0x0DB81860 and rd(sym['fm_og4k_on'][0]) == 0, 'still held while in MOVIE'
+            uc.mem_write(MOVIE, struct.pack('<I', 0))
+            call(sym['fm_og4k_poll'][0])
+            assert rd(reread) == 0x10401860 and rd(cell) == 4160 and rd(sym['fm_og4k_on'][0]) == 1, 'applied out of MOVIE'
+            uc.mem_write(MOVIE, struct.pack('<I', 1))
+            assert call(sym['fm_og4k_set'][0], 0) == 1 and rd(reread) == 0x10401860, 'OFF in MOVIE must be held'
+            call(sym['fm_og4k_poll'][0])
+            assert rd(reread) == 0x10401860 and rd(cell) == 4160, 'still on while in MOVIE'
+            uc.mem_write(MOVIE, struct.pack('<I', 0))
+            call(sym['fm_og4k_poll'][0])
+            assert rd(reread) == 0x0DB81860 and rd(cell) == 3510 and rd(sym['fm_og4k_on'][0]) == 0, 'reverted out of MOVIE'
+            assert call(sym['fm_og4k_set'][0], 1) == 1 and rd(reread) == 0x10401860, 'ON out of MOVIE: at once'
+            uc.mem_write(MOVIE, struct.pack('<I', 1))
+            for a, stock in _words[:37]:                 # the section 5 reload puts the words back
+                uc.mem_write(a, struct.pack('<I', stock))
+            call(sym['fm_og4k_poll'][0])
+            assert rd(reread) == 0x0DB81860, 'no re-apply under a running movie stream'
+            uc.mem_write(MOVIE, struct.pack('<I', 0))
+            call(sym['fm_og4k_poll'][0])
+            assert rd(reread) == 0x10401860, 're-applied out of MOVIE'
+            assert call(sym['fm_og4k_set'][0], 0) == 1 and rd(reread) == 0x0DB81860 and rd(cell) == 3510, 'off again'
+            assert rd(sym['fm_og_deferred'][0]) == 2, rd(sym['fm_og_deferred'][0])
+            print('open gate movie ok: ON and OFF in MOVIE held until out of it, reload re-apply waits too')
         print('open gate ok: one switch, 38 words, 6.2K cell 3510 -> 4160, all reverts')
 
     # The DISP rect hook (fm_og4k_rect). The stock picker's answer decides which plane the rect is for:
@@ -373,6 +409,8 @@ def main():
                 call(rect, aspect, 0, _w2)                              # must return, not fault
             poke(sym['write_file'][0], _wf)                            # the menu path may write again
             print('open gate rect ok: no card I/O on the display path')
+        uc.mem_write(0x04AB717C, struct.pack('<I', 0))                  # back to stills for what follows
+        uc.mem_write(0x03381F90, struct.pack('<I', 0x0DB81860))         # and the sentinel to stock
         print('open gate rect ok: column 2 immediate, column 6 after settle, guards stock')
 
     page = v7.v2.T_PAGE
