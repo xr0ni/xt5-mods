@@ -23,8 +23,11 @@ import lz4.block
 
 BASE = 0xFF818000                       # the loader's SRAM link address on XP5
 SPEED_MAGIC, LZ4_MAGIC = 0x3130445053324858, 0x315A4346
-BOUND = ['setup_sd_request', 'setup_sd_board', 'setup_sd_card_boot', 'setup_sd_runtime', 'setup_sd_host_prelude',
-         'setup_sd_host_variants', 'setup_sd_handoff_ranges', 'setup_sd_secondary_release', 'xp5_setup_configuration']
+# The fields the packager binds and their sizes (llvm-nm -S of the loader ELF; the structures are in the
+# loader's board.h / loader.c and are the same in every XP5 build).
+BOUND = {'setup_sd_request': 312, 'setup_sd_board': 1168, 'setup_sd_card_boot': 216, 'setup_sd_runtime': 40,
+         'setup_sd_host_prelude': 392, 'setup_sd_host_variants': 200, 'setup_sd_handoff_ranges': 1032,
+         'setup_sd_secondary_release': 8, 'xp5_setup_configuration': 216}
 
 
 def rd(path):
@@ -60,12 +63,9 @@ def compare_startups(dflt, spd, assets):
     k = min(len(ta), len(tb))
     assert ta[:k] == tb[:k] and set(ta[k:]) <= {0xff} and set(tb[k:]) <= {0xff}, 'marble bytes after the loader differ'
     print(f'stock marble bytes around the loader identical (+0x78 branches to each loader\'s boot gate)')
-    order = sorted(sd.values())
     same = {BASE + sd[k]: BASE + ss[k] for k in sd if k in ss}
     same[BASE + len(imgd)] = BASE + len(imgs)
-    for name in BOUND:
-        size = min([v for v in order if v > sd[name]] + [len(imgd)]) - sd[name]
-        size = min(size, min([v for v in ss.values() if v > ss[name]] + [len(imgs)]) - ss[name])
+    for name, size in BOUND.items():
         a, b = md[pd + sd[name]:pd + sd[name] + size], ms[ps + ss[name]:ps + ss[name] + size]
         moved = 0
         for i in range(0, size - size % 8, 8):
