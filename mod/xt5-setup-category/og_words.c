@@ -99,7 +99,13 @@ static const struct og_word og4k[] = {
     /* live-view: readout-20 aspect (16,9) -> (3,2) and the 16:9 override's bounds */
     {0x03381f94u, 0x00090010u, 0x00020003u},
     {0x02ec06e4u, 0x51003400u, 0x51003800u},   /* sub w0, w0, #0xd -> #0xe */
-    {0x02ec06e8u, 0x71000c1fu, 0x7100081fu},   /* cmp w0, #3 -> #2 */
+    /* The 16:9 override. Stock is `cmp w0, #3` + `b.hi`, so after our `sub #0xe` the forced set is
+     * 0xe..0x10 -- which includes 0xf (6.2K), so 6.2K live view was letterboxed by this code no matter
+     * what the rect hook answered. `tst w0, #0xfffffffd` + `b.ne` forces only (w0 - 0xe) == 0 or 2, i.e.
+     * codes 0xe (4K) and 0x10, freeing 0xd (4K HQ) and 0xf (6.2K). x70view dca8c2f3 (open_gate_6k_lv),
+     * on yannickpulver's 4K HQ pattern. */
+    {0x02ec06e8u, 0x71000c1fu, 0x721e781fu},   /* cmp w0,#3 -> tst w0, #0xfffffffd */
+    {0x02ec06ecu, 0x540000a8u, 0x540000a1u},   /* b.hi -> b.ne */
     /* ISP mode-13 half-resolution geometry: fixes the ~40-50 px REC downward shift and the top bar */
     {0x0378d90cu, 0x03e8072du, 0x03e80871u},   /* 2*center_y-1: 1837 -> 2161 */
     {0x0378d910u, 0x06db0c30u, 0x08200c30u},   /* (w,h): (3120,1755) -> (3120,2080) */
@@ -108,6 +114,20 @@ static const struct og_word og4k[] = {
     {0x0339395cu, 0x000000ddu, 0x000000d5u},
     {0x03393960u, 0x000000deu, 0x000000d6u},
     {0x03393964u, 0x000000deu, 0x000000d6u},
+    /* 6.2K standby readout rows, pairs 157-160 (29.97 / 25 / 24 / 23.98p), both slots: rows 219-222
+     * (readout 22, 16:9) -> the 6.2K record rows 207-210 (readout 20, the enlarged 3:2 window; same fps
+     * codes 8 / 6 / 5 / 5). This is the pair set the 4K HQ words above do not cover, and the reason 6.2K
+     * standby stayed 16:9: the live-view buffer is sized from the ACTIVE ROW's readout aspect, so a
+     * standby row on readout 22 can only be 16:9. Pairs 150-156 already name 207-210, and ISP entry 13
+     * already serves them, so nothing else has to move. */
+    {0x033936e8u, 0x000000dbu, 0x000000cfu},   /* pair 157 slot 0: 219 -> 207 */
+    {0x033936ecu, 0x000000dbu, 0x000000cfu},   /* pair 157 slot 1 */
+    {0x033936f0u, 0x000000dcu, 0x000000d0u},   /* pair 158 slot 0: 220 -> 208 */
+    {0x033936f4u, 0x000000dcu, 0x000000d0u},   /* pair 158 slot 1 */
+    {0x033936f8u, 0x000000ddu, 0x000000d1u},   /* pair 159 slot 0: 221 -> 209 */
+    {0x033936fcu, 0x000000ddu, 0x000000d1u},   /* pair 159 slot 1 */
+    {0x03393700u, 0x000000deu, 0x000000d2u},   /* pair 160 slot 0: 222 -> 210 */
+    {0x03393704u, 0x000000deu, 0x000000d2u},   /* pair 160 slot 1 */
     /* ---- OPEN GATE 6K: the last word, written only while that option is on (fm_og6k_on) ----
      * The 6.2K movie size cell is the CONTAINER, and the 37 words above make the CAPTURE taller (6.2K's
      * drive rows 207-210 already use readout 20). Its height stays 3510, so stock 6.2K is a 6240x3510
@@ -118,9 +138,10 @@ static const struct og_word og4k[] = {
      * re-apply of its own. */
     {0x01acf2d0u, 0x00000db6u, 0x00001040u},   /* 6.2K container height 3510 -> 4160 */
 };
-enum { OG_BASE = 37 };                                    /* the words OPEN GATE 4K always writes */
+enum { OG_BASE = 46 };                                    /* the words OPEN GATE always writes */
 enum { OG_COUNT = (unsigned)(sizeof og4k / sizeof og4k[0]) };
-_Static_assert(sizeof og4k / sizeof og4k[0] == 38, "37 open-gate words + the 6.2K height cell");
+_Static_assert(sizeof og4k / sizeof og4k[0] == 47,
+               "46 open-gate words (incl. the 6.2K live-view set) + the 6.2K height cell");
 
 /* Stock words the live-view path depends on. If any differs from 4.31, refuse to override. */
 static const struct og_word og_lv_stock[] = {
@@ -321,7 +342,8 @@ void fm_og4k_poll(void)
 #define OG_SENTINEL   0x03381f90u             /* active readout height, section 5 */
 #define OG_SENTINEL_W 0x10401860u             /* ...its patched value */
 #define OG_DRIVE_ROWS 282u
-#define OG_PROF_4KHQ  0x0du                   /* the movie size code the stock aspect call expects */
+#define OG_PROF_4KHQ  0x0du                   /* 4K HQ: the movie size code the stock aspect call expects */
+#define OG_PROF_6K    0x0fu                   /* MOVIE 6.2K */
 #define OG_COLUMN_3_2 1u
 /* The two columns the stock picker returns for a (9, 16) request. They name two DIFFERENT buffers:
  *   2 = 16:9 masked onto the 960x640 plane (standby, driver not running)
@@ -367,11 +389,12 @@ __attribute__((used)) uint32_t fm_og4k_rect(const uint16_t *aspect, uint32_t w1,
         return fm_og_lv_reason = 1, stock(aspect, w1, w2);
     if (fm_og_lv_flag != 1)
         return fm_og_lv_reason = 2, stock(aspect, w1, w2);
-    /* 4K HQ only. In 6.2K the live-view buffer is the 960x540 plane no matter what the readout resolves
-     * to -- the stock 6.2K movie setting is 16:9, so the buffer is sized from the setting, not the row.
-     * Answering the 3:2 rect there can only stretch the picture into it (measured on camera: standby
-     * 16:9, recording 1.19x stretched). His payload restricts this hook to 4K HQ for the same reason. */
-    if (fm_og_lv_prof != OG_PROF_4KHQ)
+    /* 4K HQ and 6.2K. Both now run a 3:2 readout row in standby as well as REC: the 4K HQ pairs 235/236
+     * and the 6.2K pairs 157-160 are moved onto the record rows, so the live-view buffer is sized 960x640
+     * from the row's readout aspect. (Before the 6.2K pair words, that buffer stayed 960x540 and this rect
+     * could only stretch into it -- measured on camera: standby 16:9, recording 1.19x.) Any other size is
+     * left to stock. */
+    if (fm_og_lv_prof != OG_PROF_4KHQ && fm_og_lv_prof != OG_PROF_6K)
         return fm_og_lv_reason = 3, stock(aspect, w1, w2);
     if (aspect[0] != 9 || aspect[1] != 16)
         return fm_og_lv_reason = 4, stock(aspect, w1, w2);

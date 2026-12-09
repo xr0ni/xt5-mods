@@ -248,14 +248,14 @@ def main():
         call(sym['fm_og_label_poll'][0])                                # ...and the label with it
         print('open gate label ok: 5 words, follows OPEN GATE 4K, icons %d + %d + %d B' % sizes)
 
-    # OPEN GATE (og_words.c): one switch, 38 words -- the 37 capture words and the 6.2K container height
-    # cell. Section 5 (0x28eb000..0x37a6000) holds 36 of them and is not in the emulator yet, so seed every
-    # word with its stock value and give the rect hook's helpers theirs for the duration of the test.
+    # OPEN GATE (og_words.c): one switch, 47 words -- the capture words, the 6.2K live-view set and the
+    # 6.2K container height cell. Section 5 (0x28eb000..0x37a6000) holds most of them and is not in the
+    # emulator, so seed every word with its stock value and give the rect hook's helpers theirs.
     if 'fm_og4k_set' in sym:
         _base, _size = sym['og4k']
-        assert _size == 38 * 12, _size
+        assert _size == 47 * 12, _size
         _words = []
-        for _i in range(38):
+        for _i in range(47):
             _a, _s, _p = struct.unpack('<3I', uc.mem_read(_base + _i * 12, 12))
             _words.append((_a, _s))
         for a, stock in _words:                      # every word stock, so the fail-closed check passes
@@ -279,6 +279,15 @@ def main():
         assert struct.unpack('<I', uc.mem_read(cell, 4))[0] == 4160, 'the 6.2K cell must come with open gate'
         assert struct.unpack('<I', uc.mem_read(reread, 4))[0] == 0x10401860, 'the readout height must be patched'
         assert struct.unpack('<I', uc.mem_read(sym['fm_og6k_on'][0], 4))[0] == 1, '6K flag mirrors open gate'
+        # the 6.2K live-view set: the 16:9 override becomes tst/b.ne and the 6.2K standby pairs 157-160
+        # move onto the record rows 207-210.
+        assert struct.unpack('<I', uc.mem_read(0x02EC06E8, 4))[0] == 0x721E781F, 'override: tst'
+        assert struct.unpack('<I', uc.mem_read(0x02EC06EC, 4))[0] == 0x540000A1, 'override: b.ne'
+        for _i, _row in enumerate((207, 208, 209, 210)):
+            for _slot in (0, 1):
+                _at = 0x033936E8 + _i * 8 + _slot * 4
+                assert struct.unpack('<I', uc.mem_read(_at, 4))[0] == _row, \
+                    'pair %d slot %d must name row %d' % (157 + _i, _slot, _row)
         # the 6.2K icon becomes [6.2K]3:2 with the same single switch
         if 'fm_og_label_poll' in sym and 'og_icon_62k' in sym:
             call(sym['fm_og_label_poll'][0])
@@ -324,7 +333,7 @@ def main():
             assert call(sym['fm_og4k_set'][0], 0) == 1 and rd(reread) == 0x0DB81860 and rd(cell) == 3510, 'off again'
             assert rd(sym['fm_og_deferred'][0]) == 2, rd(sym['fm_og_deferred'][0])
             print('open gate movie ok: ON and OFF in MOVIE held until out of it, reload re-apply waits too')
-        print('open gate ok: one switch, 38 words, 6.2K cell 3510 -> 4160, all reverts')
+        print('open gate ok: one switch, 47 words, 6.2K cell + live-view set, all reverts')
 
     # The DISP rect hook (fm_og4k_rect). The stock picker's answer decides which plane the rect is for:
     # column 2 = 960x640 (standby, w2 == 0), column 6 = 960x540 (recording) where column 1 is the 1.19x
@@ -373,13 +382,19 @@ def main():
         assert call(rect, aspect, 0, 1) == 6, 'column 6 must stay stock until the buffer catches up'
         settle(70)
         assert call(rect, aspect, 0, 1) == 1, 'column 6 must take 3:2 once the row has settled'
-        # 6.2K must stay stock: its live-view buffer is 16:9, so the 3:2 rect would only stretch it.
+        # 6.2K now takes the 3:2 rect too: its standby pairs 157-160 are moved onto the record rows
+        # 207-210 (readout 20), so the live-view buffer is sized 960x640 and column 1 fits.
         uc.mem_write(sym['fm_og6k_on'][0], struct.pack('<I', 1))
         uc.mem_write(0x04AB70A0, struct.pack('<I', 0x0F))
         pick(2)
-        assert call(rect, aspect, 0, 0) == 2, '6.2K standby live view must stay stock (16:9 buffer)'
+        assert call(rect, aspect, 0, 0) == 1, '6.2K standby must take the 3:2 rect'
         pick(6)
-        assert call(rect, aspect, 0, 1) == 6, '6.2K recording live view must stay stock too'
+        settle(70)
+        assert call(rect, aspect, 0, 1) == 1, '6.2K recording must take the 3:2 rect after the settle'
+        # a size that is neither: stock
+        uc.mem_write(0x04AB70A0, struct.pack('<I', 0x0C))
+        pick(2)
+        assert call(rect, aspect, 0, 0) == 2, 'another size must stay stock'
         uc.mem_write(sym['fm_og6k_on'][0], struct.pack('<I', 0))
         uc.mem_write(0x04AB70A0, struct.pack('<I', 0x0D))
         pick(2)                                                         # the guard branches fall through
@@ -411,7 +426,7 @@ def main():
             print('open gate rect ok: no card I/O on the display path')
         uc.mem_write(0x04AB717C, struct.pack('<I', 0))                  # back to stills for what follows
         uc.mem_write(0x03381F90, struct.pack('<I', 0x0DB81860))         # and the sentinel to stock
-        print('open gate rect ok: column 2 immediate, column 6 after settle, guards stock')
+        print('open gate rect ok: column 2 immediate, column 6 after settle, 4K HQ + 6.2K, guards stock')
 
     page = v7.v2.T_PAGE
     records = sym['leaf_records'][0]
