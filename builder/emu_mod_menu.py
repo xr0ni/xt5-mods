@@ -51,7 +51,8 @@ def main():
     ff = open(os.path.join(card, 'ffboot.bin'), 'rb').read()
     if core_dir:                                     # v8: the mod is an image-mode build at the arena
         manifest = json.load(open(os.path.join(mod_dir, 'manifest.json')))
-        patches = {'words': [{'address': int(w['address'], 16), 'old': int(w['old'], 16), 'new': int(w['new'], 16)}
+        patches = {'words': [{'address': int(w['address'], 16), 'old': int(w['old'], 16), 'new': int(w['new'], 16),
+                              'name': w.get('name')}
                              for w in manifest['words']]}
         mod_base = int(manifest['regions'][0]['address'], 16)
     else:
@@ -89,7 +90,10 @@ def main():
     for w in patches['words']:                       # any other hook word's page (APP_B: not in the image)
         page = w['address'] & ~0xFFF
         if not any(lo <= page < hi for lo, hi in mapped):
-            uc.mem_map(page, 0x1000)
+            try:
+                uc.mem_map(page, 0x1000)
+            except UcError:
+                pass                                 # mapped above (NOSTALGIC NEG's selector words' pages)
             mapped.append((page, page + 0x1000))
     for w in ([] if core_dir else patches['words']):  # as the loader writes them (lookup: called directly)
         if w['address'] != v7.LOOKUP_ENTRY:
@@ -601,6 +605,7 @@ def main():
     if 'fm_xpan_profile' in sym:
         xpan_check(uc, call, sym, items)
     if 'fm_shot_geometry' in sym:                 # x70 ports: DIGITAL CROP/MATTE/TONE geometry, Exif, sidecars
+        emu_ports.HOOK_WORDS = patches['words']
         emu_ports.ports_check(uc, call, sym, items, APPLY)
     if 'fm_tone_apply' in sym:                    # TONE/MATTE pixel effects
         emu_ports.ports_pixels_check(uc, call, sym, items, APPLY)
@@ -644,6 +649,8 @@ def reload_check(uc, call, sym, patches, core_lookup):
     hooks = [w for w in patches['words'] if w['address'] != v7.LOOKUP_ENTRY]
     reloaded = [w for w in hooks if 0x28EB000 <= w['address'] < 0x3400000]
     kept = [w for w in hooks if w not in reloaded]   # APP_A (section 4), never reloaded: OSD install, OPEN GATE rect
+    # LUT FILMS: index 14's 3D table type word, section 5 data past the reloaded APP_B (rehook covers it too)
+    kept = [w for w in kept if w['address'] != 0x378D780]
     assert all(APP[0] <= w['address'] < APP[1] for w in kept) and len(kept) <= 2, \
         'every hook but the OSD and OPEN GATE rect ones is in section 5'
     assert struct.unpack('<Q', uc.mem_read(sym['fm_core_rehook'][0], 8))[0], 'core wrote the rehook slot'

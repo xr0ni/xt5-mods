@@ -84,10 +84,8 @@ static const struct fm_choice split_opts[] = {{.stock = STOCK_OFF}, {.text = u"T
 /* LUT (lut.c): FUJIMOD\LUTS\LUT1.BIN .. LUT7.BIN, made from .cube files by tools/lut/cube_to_xlut.py. */
 static const struct fm_choice lut_opts[] = {{.stock = STOCK_OFF}, {.text = u"LUT 1"}, {.text = u"LUT 2"}, {.text = u"LUT 3"},
                                             {.text = u"LUT 4"}, {.text = u"LUT 5"}, {.text = u"LUT 6"}, {.text = u"LUT 7"}};
-/* LUT FILM (lutfilm.c): FUJIMOD\LUTS\FILM0.BIN (REC.709) .. FILM7.BIN, made by tools/lut/film.py. */
-static const struct fm_choice lutfilm_opts[] = {{.stock = STOCK_OFF}, {.text = u"REC.709"}, {.text = u"LUT 1"},
-                                                {.text = u"LUT 2"}, {.text = u"LUT 3"}, {.text = u"LUT 4"},
-                                                {.text = u"LUT 5"}, {.text = u"LUT 6"}, {.text = u"LUT 7"}};
+/* LUT OPACITY (lutfilm.c): the strength of the LUT film picked in FILM SIMULATION, kept per film. */
+static const struct fm_choice lutfilm_opts[] = {{.text = u"100%"}, {.text = u"75%"}, {.text = u"50%"}, {.text = u"25%"}};
 static const struct fm_choice dcrop_opts[] = {{.stock = STOCK_OFF}, {.text = u"1.25x"}, {.text = u"1.4x"},
                                               {.text = u"1.6x"}, {.text = u"2.0x"}};
 
@@ -119,8 +117,8 @@ const struct fm_item fm_items[SETUP_CATEGORY_ITEMS] = {
     {.label = u"DIGITAL CROP", .count = 5, .initial = 0, .choices = dcrop_opts},
     /* LUT (leaks.h FM_ITEM_LUT 17): Xcape catalog TONE page only, like the x70 ports. */
     {.label = u"LUT", .count = 8, .initial = 0, .choices = lut_opts},
-    /* LUT FILM (leaks.h FM_ITEM_LUTFILM 18): Xcape catalog TONE page only. */
-    {.label = u"LUT FILM", .count = 9, .initial = 0, .choices = lutfilm_opts},
+    /* LUT OPACITY (leaks.h FM_ITEM_LUTFILM 18): Xcape catalog TONE page only. */
+    {.label = u"LUT OPACITY", .count = 4, .initial = 0, .choices = lutfilm_opts},
     /* OPEN GATE: 4K HQ and 6.2K, both 3:2, plus the "[4K]3:2" / "[6.2K]3:2" labels. Item 19
      * (leaks.h FM_ITEM_OG4K). One row: the capture patch is shared, only the output cells differ. */
     {.label = u"OPEN GATE", .count = 2, .initial = 0, .choices = og_onoff},

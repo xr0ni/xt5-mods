@@ -100,23 +100,29 @@ plane readable through the cache.
 DIAG.TXT also has `lut st<status> slot<n> runs<n> ticks<n>` (status 1 ready, 2 file missing or short,
 3 bad header, 4 bad checksum).
 
-## LUT FILM: the LUT as a film simulation
+## LUT FILMS: your LUTs as film simulations
 
-**Status: camera-confirmed** (X-T5 4.31, 2026-12-09: the LUT looks on NOSTALGIC NEG in live view and the JPEG, REC.709, OFF back to stock NOSTALGIC NEG).
+**Status:** new in XMOD 1.6, not yet camera-tested. It follows the camera-proven method of sawdsawd's X-T5
+4.31 LUT films (x70view `film_lut`). The earlier LUT FILM row (LUT on NOSTALGIC NEG) was camera-confirmed
+on 4.31, 2026-12-09.
 
-**TONE → LUT FILM** puts a LUT into the camera's own colour pipeline instead of grading the JPEG
-afterwards. Pick a LUT FILM choice, then pick **NOSTALGIC NEG** as the film simulation: the look is then
-in live view, the JPEG and in-camera RAW conversion, at no extra time per shot. LUT FILM OFF gives back
-the stock NOSTALGIC NEG. The **LUT** row still works on its own, on any film.
+Each `FILM<n>.BIN` on the card is a film simulation of its own, listed **after NOSTALGIC NEG** in
+FILM SIMULATION, in the Q menu and in the film pop-up, under its LUT's name (`FILM0.BIN` is **REC.709**).
+Up to 8. Pick one like any film: the look is in live view, the JPEG and in-camera RAW conversion, at no
+extra time per shot. NOSTALGIC NEG stays the stock film. The **LUT** row still works on its own, on any
+film.
 
-| choice | file | what you get |
+**TONE → LUT OPACITY** (100%, 75%, 50%, 25%) sets how strongly the selected LUT film applies over the
+plain REC.709 rendering. Each LUT film keeps its own; they are saved in `FUJIMOD/LUTS/OPACITY.TXT`.
+
+| row | file | what you get |
 |---|---|---|
-| OFF | none | stock NOSTALGIC NEG |
 | REC.709 | `FUJIMOD/LUTS/FILM0.BIN` | a plain, neutral Rec.709 rendering |
-| LUT 1..7 | `FUJIMOD/LUTS/FILM1.BIN` .. `FILM7.BIN` | that slot's `.cube` on top of the Rec.709 rendering |
+| the LUT's name | `FUJIMOD/LUTS/FILM1.BIN` .. `FILM7.BIN` | that slot's `.cube` on top of the Rec.709 rendering |
 
-The converters write the FILM files next to the LUT files: the Mac app and `cube_to_xlut.py` make
-`FILM<n>.BIN` from each `.cube`, plus `FILM0.BIN` once. For LUT files that are already on a card:
+The rows follow the files on the card: a missing file has no row. The converters write the FILM files
+next to the LUT files: the Mac app and `cube_to_xlut.py` make `FILM<n>.BIN` from each `.cube`, plus
+`FILM0.BIN` once. For LUT files that are already on a card:
 
 ```sh
 python tools/lut/film.py /Volumes/CARD     # FILM0.BIN, and FILM<n>.BIN for each LUT<n>.BIN without one
@@ -124,34 +130,44 @@ python tools/lut/film.py /Volumes/CARD     # FILM0.BIN, and FILM<n>.BIN for each
 
 A FILM file made from the `.cube` is closer to it than one made from a `LUT<n>.BIN`.
 
-**Live view** builds its colour table when its processing restarts, for example after a film change. So
-pick the LUT FILM choice first, then NOSTALGIC NEG. If you change the choice while NOSTALGIC NEG is
-already set, change the film away and back. JPEGs use the new table straight away.
+Good to know:
+- Press MENU once after power-on (it loads XMOD), as for every mod. Until then a selected LUT film shows
+  as NOSTALGIC NEG and its row has no name.
+- **Live view** builds its colour table when its processing restarts, so it shows a new LUT film once the
+  menu closes. JPEGs use it straight away.
+- Without the card the camera has no rows for the LUT films: pick a stock film before you take the card out.
 
-### How LUT FILM works
+### How LUT FILMS work
 
-The method is sawdsawd's X-T5 4.31 research (x70view `research/xt5-431/film-lut`: `make_hw_table.py`,
-`flog2_base.py` and the `film_lut` module), which showed it working on the camera.
+The method is sawdsawd's X-T5 4.31 research (x70view `research/xt5-431/film-lut`, `lut-film-rows.md`:
+`make_hw_table.py`, `flog2_base.py`, `film_rows.py` and the `film_lut` module), which showed it working on
+the camera.
 
-- The X-T5 has four hardware 3D colour tables (`0x1bdaea0 + type × 0xb640`), 17³ nodes of 12-bit
-  Adobe RGB. Table 2 is NOSTALGIC NEG's.
-- With a LUT film on, NOSTALGIC NEG's seven colour-selector words point at a zero key, so its film
-  colour is neutral. Its tone curves 27/28/29 hold a log encoding of camera linear,
-  `E(x) = log2(1 + 128x) / log2(129)`.
-- Table 2 then maps each node to: decoded linear → BT.709 primaries → metered grey at 18% → BT.709
-  OETF → your `.cube` → back to the camera's Adobe RGB output. Metered grey (x = 0.16865) is the input
-  that stock PROVIA renders as sRGB 118.
-- `tools/lut/film.py` (and the Mac app, byte-identical) do all of that maths offline. The camera
-  (`lutfilm.c`) only checks the file and copies it in. It then repacks the two prepared still buffers
-  with the camera's own packer (`0x137ab88`).
-- At first use the camera checks that table 2, the curves and the words are the stock 4.31 bytes
-  (sums), then keeps a copy for OFF. On any other firmware it changes nothing. The copy and the loaded
-  file (2 × 46,912 bytes) come from the firmware heap, not the mod region.
-- About 22 s after power-on the camera reloads the selector words. The XMOD input poll (about 10 a
-  second) writes them back.
+- **The rows** (`builder/film_rows.py`, on the card): FILM SIMULATION's value list gets UI and stored codes
+  27..34, which map to NOSTALGIC NEG's other codes, so every stock check sees NOSTALGIC NEG. The FILM
+  SIMULATION, Q and pop-up lists get 8 rows after NOSTALGIC NEG whose name and icon are runtime text slots.
+  `lutfilm.c` takes out the rows past the last file and writes the names.
+- **Processing index 14**, which no film uses: its tone selectors pick curve 9 (unused, given the FILM
+  files' log encoding `E(x) = log2(1 + 128x) / log2(129)`), its colour and luma selectors a zero key
+  (neutral) and its 3D table type 2. While a LUT film is selected, the image task's job copy moves
+  NOSTALGIC NEG's index 12 to 14 (four hooked calls), and table 2 holds the LUT. Otherwise table 2 is
+  NOSTALGIC NEG's own again.
+- The X-T5 has four hardware 3D colour tables (`0x1bdaea0 + type × 0xb640`), 17³ nodes of 12-bit Adobe
+  RGB. A FILM file's table maps each node to: decoded linear → BT.709 primaries → metered grey at 18% →
+  BT.709 OETF → your `.cube` → back to the camera's Adobe RGB output. LUT OPACITY blends it node by node
+  with `FILM0.BIN`'s.
+- `tools/lut/film.py` (and the Mac app, byte-identical) do the maths offline. The camera only checks the
+  file, copies it in and repacks the two prepared still buffers with the camera's own packer
+  (`0x137ab88`).
+- The menus pick the selected row from the internal code, which the LUT films share with NOSTALGIC NEG:
+  XMOD's hook on `ui_property_current_option` answers the stored LUT row instead.
+- At first use the camera checks that table 2 is the stock bytes and the rows are on the card; otherwise
+  it changes nothing. The stock table, the loaded file and FILM0 (3 × 47,168 bytes) come from the
+  firmware heap. Every address is the same on 4.31 and 4.32 except the job copy (`fm_target.h`).
 
 File (`FILM<n>.BIN`, 46,912 bytes): `"XFLM"`, version 1, a 32-bit word sum, the table size, the three
 76-byte tone records, padding to 256, then 18³ quads of u16 `{R, G, B, 0}` (R fastest).
 
-The trace records each change (event `LUTFILM`: the choice and `fm_film_status`): 1 on, 2 file missing, 3 bad file, 4 no heap,
-5 not stock 4.31 (nothing written), 6 page mapping failed, 7 still buffers not ready yet (tried again).
+The trace records each switch (event `LUTFILM`: the row + 1, 0 for none, and `fm_film_status`): 1 on, 2 file missing,
+3 bad file, 4 no heap, 5 not stock or no rows on the card (nothing written), 6 page mapping failed, 7 still buffers
+not ready yet (tried again).

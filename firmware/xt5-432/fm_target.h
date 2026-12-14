@@ -67,4 +67,12 @@
 /* X-T5: open/close the stock menu through the UI action dispatch (upstream). */
 #define FM_XC_MENU_BY_EVENT 0
 
+/* LUT FILMS (lutfilm.c): the image task's job copy (dst ctx, src params: src+0x158 -> dst+0x130, the
+ * processing index) and its four calls, hooked so a LUT film's jobs use index 14 (x70view film_lut). */
+#define FM_FILM_COPY_FN   0x02e5832cu   /* 4.31 +0xdc; same BL words */
+#define FM_FILM_COPY_BL1  0x02e58b2cu   /* bl, stock 0x97fffe00 */
+#define FM_FILM_COPY_BL2  0x02e58c1cu   /* bl, stock 0x97fffdc4 */
+#define FM_FILM_COPY_BL3  0x02e58cf8u   /* bl, stock 0x97fffd8d */
+#define FM_FILM_COPY_BL4  0x02e58ee0u   /* bl, stock 0x97fffd13 */
+
 #endif

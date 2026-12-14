@@ -76,7 +76,7 @@ static const struct tab tabs[TABS] = {
 static const char *const label[SETUP_CATEGORY_ITEMS] = {
     "LIGHT LEAKS", "HALATION", "FILM BORDERS", "DATE STAMP", "GRAIN", "HIGH ISO NR BELOW -4", "JPEG ULTRAFINE",
     "FRAMING GUIDELINE", "ASPECT RATIO", "SURROUND VIEW", "DESQUEEZE", "RECIPE", "MATTE", "VIGNETTE",
-    "HIGHLIGHT ROLLOFF", "SPLIT TONING", "DIGITAL CROP", "LUT", "LUT FILM", "OPEN GATE",
+    "HIGHLIGHT ROLLOFF", "SPLIT TONING", "DIGITAL CROP", "LUT", "LUT OPACITY", "OPEN GATE",
 };
 static const char *const help[SETUP_CATEGORY_ITEMS] = {
     "Light leaks along the frame edge", "Glow that bleeds from bright highlights",
@@ -86,7 +86,7 @@ static const char *const help[SETUP_CATEGORY_ITEMS] = {
     "Applies a film recipe's settings", "Picture inside an even border", "Darkens the corners",
     "Eases highlights into white", "Tints shadows and highlights apart", "Centred crop, saved at its own size",
     "A .cube look from FUJIMOD/LUTS on the card",
-    "Then pick NOSTALGIC NEG: the LUT is the film",
+    "Strength of the LUT film picked in FILM SIMULATION",
     "3:2 4K HQ and 6.2K video. Takes effect in STILL mode",
 };
 
@@ -115,8 +115,7 @@ static const char *const v_split[] = {"Off", "Teal/Orange Weak", "Teal/Orange St
                                       "Party Flash Strong"};
 static const char *const v_dcrop[] = {"Off", "1.25x", "1.4x", "1.6x", "2.0x"};
 static const char *const v_lut[] = {"Off", "LUT 1", "LUT 2", "LUT 3", "LUT 4", "LUT 5", "LUT 6", "LUT 7"};
-static const char *const v_lutfilm[] = {"Off", "Rec.709", "LUT 1", "LUT 2", "LUT 3", "LUT 4", "LUT 5", "LUT 6",
-                                        "LUT 7"};
+static const char *const v_lutfilm[] = {"100%", "75%", "50%", "25%"};   /* LUT OPACITY (lutfilm.c) */
 #define V(a) {a, sizeof a / sizeof a[0]}
 static const struct { const char *const *v; unsigned n; } values[SETUP_CATEGORY_ITEMS] = {
     V(v_leaks), V(v_halo), V(v_borders), V(v_stamp), V(v_grain), V(v_nr), V(v_onoff), V(v_framing), V(v_aspect),
@@ -128,8 +127,6 @@ static const struct { const char *const *v; unsigned n; } values[SETUP_CATEGORY_
 static const char *value_text(unsigned item, unsigned v)
 {
     static char buf[28];
-    if (item == I_LUTFILM && v > 1)                                    /* LUT FILM: LUT 1..7 named as LUT row */
-        item = I_LUT, --v;
     if (item == I_LUT && v) {                                          /* "1: TEAL-ORANGE", "LUT 4 (empty)" */
         static char lb[40];
         const char *nm = fm_lut_name(v);
@@ -388,7 +385,7 @@ static void draw_list(const struct fm_osd *o)
     if (pitch > LIST_PITCH)
         pitch = LIST_PITCH;
     int h = (int)n * pitch + 56, y0 = (FOOT_Y + TAB_H) / 2 - h / 2;
-    const int w = it == I_LUT || it == I_LUTFILM ? 120 : 0;                            /* LUT names: a wider panel */
+    const int w = it == I_LUT ? 120 : 0;                            /* LUT names: a wider panel */
     fill(o, 220 - w, y0, 740 + w, y0 + h, C_PANEL);
     fm_osd_frame(o, 220 - w, (unsigned)y0, 740 + w, (unsigned)(y0 + h), 2, C_HAIR);
     text(o, &fm_font_mich10, 248 - w, y0 + 18, label[it], C_BONE56);
@@ -662,7 +659,7 @@ void fm_xcape_input(unsigned key)
         } else if (cur_item() == I_ASPECT && fm_item_value(I_ASPECT) == FM_ASPECT_CUSTOM) {
             ratio_open();                                             /* already Custom: straight to the digits */
         } else {
-            if (cur_item() == I_LUT || cur_item() == I_LUTFILM)
+            if (cur_item() == I_LUT)
                 fm_lut_names_load(1);                                 /* fresh names for the list */
             fm_xc_sel = fm_item_value(cur_item()), fm_xc_edit = 1;
         }
@@ -750,7 +747,7 @@ void fm_input_hook(void)
     ++fm_trace_log.keys;
     fm_hang_key(code, phase);                 /* hangdump.c: save the camera state if it looks frozen */
     fm_card_flush();                          /* postponed settings/LUT card work, once the still is saved */
-    fm_lutfilm_poll();                        /* lutfilm.c: the LUT FILM row, and its words after the reload */
+    fm_lutfilm_poll();                        /* lutfilm.c: LUT FILMS follow FILM SIMULATION and LUT OPACITY */
     fm_halo_reserve();                        /* halo.c: HALATION's 200 KB, once, from the heap */
 
     if (!fm_xcape_on) {

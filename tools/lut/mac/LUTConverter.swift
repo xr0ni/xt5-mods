@@ -2,7 +2,7 @@
 // (mod/xt5-setup-category/lut.c). The conversion is a line-by-line port of tools/lut/xlut.py (build_nodes
 // and pack), so the files are byte-identical to `python tools/lut/cube_to_xlut.py`.
 //
-// Each .cube also gives FILM<n>.BIN for the LUT FILM row (lutfilm.c), a port of tools/lut/film.py, and the
+// Each .cube also gives FILM<n>.BIN for the LUT FILMS rows (lutfilm.c), a port of tools/lut/film.py, and the
 // card gets FILM0.BIN (REC.709) once; byte-identical to `python tools/lut/film.py`.
 //
 // Command line (no window): LUTConverter --convert IN.cube OUT.BIN [--title NAME]
@@ -522,11 +522,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 lines.append("\(error)")
             }
         }
-        let base = luts.appendingPathComponent("FILM0.BIN")      // LUT FILM's REC.709 choice
+        let base = luts.appendingPathComponent("FILM0.BIN")      // the LUT FILMS REC.709 row
         if !FileManager.default.fileExists(atPath: base.path) {
             try? packFilm(buildFilmTable(nil)).write(to: base)
         }
-        status.stringValue = lines.joined(separator: "\n") + "\nIn the XMOD menu: TONE → LUT, or LUT FILM (then NOSTALGIC NEG)."
+        status.stringValue = lines.joined(separator: "\n") + "\nIn the XMOD menu: TONE → LUT. As films: FILM SIMULATION, after NOSTALGIC NEG."
         if first <= 7 { slot.selectItem(at: first - 1) }
     }
 }

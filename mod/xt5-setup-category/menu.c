@@ -594,7 +594,7 @@ X70_OVERRIDE(menu_registry_lookup);
    wrappers used below (drive-letter paths, 0 = success). */
 #include "api.h"
 
-enum { MODE_READ = 0, MODE_CREATE = 1, SAVED_MAGIC = 0x35584d46 /* "FMX5" */, SAVED_VERSION = 11 };   /* 8: HALATION gains MIST presets; 9: COMPOSE gains ASPECT RATIO (8) + SURROUND VIEW (9), one RECIPE picker (10); 11: HALATION RED/MIST tiers (version 10 files load, remapped) */
+enum { MODE_READ = 0, MODE_CREATE = 1, SAVED_MAGIC = 0x35584d46 /* "FMX5" */, SAVED_VERSION = 12 };   /* 8: HALATION gains MIST presets; 9: COMPOSE gains ASPECT RATIO (8) + SURROUND VIEW (9), one RECIPE picker (10); 11: HALATION RED/MIST tiers (version 10 files load, remapped); 12: item 18 LUT FILM -> LUT OPACITY (10 and 11 load, item 18 reset) */
 struct saved {
     uint32_t magic, version, count;
     uint32_t values[FM_MAX_ITEMS];
@@ -927,13 +927,15 @@ static void settings_load(void)
          * even though the save was valid. */
         fm_fs_read(fd, sizeof s, &s, &done);
         fm_fs_close(fd);
-        if (done < SAVED_HEADER || s.magic != SAVED_MAGIC || (s.version != SAVED_VERSION && s.version != 10))
+        if (done < SAVED_HEADER || s.magic != SAVED_MAGIC || s.version < 10 || s.version > SAVED_VERSION)
             return;
         unsigned n = (done - SAVED_HEADER) / 4;
         /* Version 10 HALATION: 4 RED, 5 MIST, 6 MIST STRONG. Now 4..6 are RED LIGHT/MEDIUM/STRONG (cine.c)
          * and 7, 8 MIST, MIST STRONG: RED stays red, the mists keep their look. */
         if (s.version == 10 && n > FM_ITEM_HALO && (s.values[FM_ITEM_HALO] == 5 || s.values[FM_ITEM_HALO] == 6))
             s.values[FM_ITEM_HALO] += 2;
+        if (s.version < 12 && n > FM_ITEM_LUTFILM)      /* a LUT FILM choice is not an opacity */
+            s.values[FM_ITEM_LUTFILM] = 0;
         for (unsigned i = 0; i < SETUP_CATEGORY_ITEMS && i < s.count && i < n; ++i)
             if (s.values[i] < fm_items[i].count)
                 values[i] = s.values[i];
@@ -1455,6 +1457,14 @@ uint32_t fm_item_value(unsigned item)
                                    * or a capture-path feature) -- otherwise boot shows every item at its
                                    * default until something triggers a load. Idempotent (guards on settings_read). */
     return values[item];
+}
+
+/* LUT OPACITY shows the selected LUT film's own value (lutfilm.c keeps them per film): shown, not saved. */
+void fm_item_show(unsigned item, uint32_t v)
+{
+    settings_load();
+    if (item < SETUP_CATEGORY_ITEMS && v < fm_items[item].count)
+        values[item] = v;
 }
 
 /* Gate targets: setting is FIRST_SETTING + i with i < SETUP_CATEGORY_ITEMS (menu_hooks.S). */

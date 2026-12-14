@@ -28,6 +28,10 @@ x70_hook_insn_replay ui_apply_property_option, fm_setup_category_apply_gate, stp
 fm_setup_category_value_gate:
     ours w0
     b.lo fm_setup_category_value
+    cmp w0, #0x6a3                  /* stills FILM SIMULATION: lutfilm.c answers a LUT FILMS row */
+    b.eq fm_film_current_key
+.global fm_current_option_stock
+fm_current_option_stock:            /* the stock function, for fm_film_current_key */
     stp x29, x30, [sp, #-0x90]!
     b ui_property_current_option + 4
 x70_hook_insn_replay ui_property_current_option, fm_setup_category_value_gate, stp x29, x30, [sp, #-0x90]!

@@ -27,6 +27,7 @@ import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build_mod_menu_v2 as v2
+import film_rows
 
 LOOKUP_ENTRY, LOOKUP_ENTRY_WORD = 0x12E4B88, 0x2A0003E4    # mov w4, w0
 MODE_ENTRY, MODE_ENTRY_WORD = 0x1307940, 0xA9BE7BFD        # ui_commit_pending_frame_mode: stp x29,x30,[sp,#-0x20]! (boot auto-load hook, UI mode task)
@@ -331,6 +332,7 @@ def main():
     # the baked T_SETUP_ROWS/RECORDS.)
     for w in static:
         struct.pack_into('<I', ff, w['address'], w['new'])
+    film_spans = film_rows.apply(ff)          # LUT FILMS: rows after NOSTALGIC NEG (lutfilm.c)
     struct.pack_into('<I', ff, LOOKUP_ENTRY, v2.branch(LOOKUP_ENTRY, v2.CODE_BASE))
     # boot auto-load hook: loads the mod at boot (mode_entry on ui_commit_pending_frame_mode). The earlier
     # half-shutter/movie freeze was the since-removed read-only PROBE, not this hook; this build has no
@@ -374,7 +376,7 @@ def main():
     spans = [(v2.T_SETUP_ROWS, end), (v2.SETUP_NODE + 0x20, v2.SETUP_NODE + 0x30), (base, base + len(region)),
              (WORDS, WORDS + len(table)), (v2.CODE_BASE, v2.CODE_BASE + len(loader)), (LOOKUP_ENTRY, LOOKUP_ENTRY + 4),
              ] + ([(MODE_ENTRY, MODE_ENTRY + 4)] if boot_hook else [])
-    spans += [(w['address'], w['address'] + 4) for w in static] + entries
+    spans += [(w['address'], w['address'] + 4) for w in static] + entries + film_spans
     rewritten = {PAGE_ORDINAL: v2.T_PAGE, CATEGORY_ORDINALS[0]: cat_nodes[0]}
     # Arena-resident slot leaves (picker_leaves, >= 0x400000) carry their ordinal only at runtime, so skip
     # the baked-ordinal check for them; their node_by_ordinal entries are left stock (resume never lands).
