@@ -23,6 +23,16 @@ routine. "Needs RE" = requires new reverse engineering of a firmware subsystem f
 | High ISO NR below -4 | MENU+STILL | OFF / -5 / -6 / -7 |
 | JPEG Ultrafine | STILL | FINE JPEGs encoded at the quantizer floor |
 | Recipes | MENU+FILE | Load a recipe file from the card and apply it live (film sim, grain, color, tone, WB shift, DR, NR); save to a C1–C7 bank with the camera's own Edit/Save Custom Setting |
+| LUT FILM | MENU+FILE | A `.cube` look loaded into the camera's own colour pipeline as NOSTALGIC NEG: live view and JPEG, no time cost |
+| Open Gate | WORDS+OSD | 3:2 video from the full sensor height: 4K HQ 3264×2160 with 3:2 live view at 24 / 23.98p, 6.2K 6240×4160; changes wait until the camera is out of MOVIE |
+
+## Built, not yet camera-tested
+
+| Mod | Notes |
+|---|---|
+| Open Gate: 6.2K live view | 3:2 live view in MOVIE 6.2K, standby and REC (Xcape `f771e58`) |
+| Open Gate: 25 / 29.97p | 3:2 live view in 4K HQ at the other two frame rates (Xcape `8a8e768`) |
+| Open Gate: playback | The camera plays its own open-gate 4K HQ clips instead of READ ERROR (Xcape `8a8e768`); 6.2K clips still refused |
 
 Plus the framework itself: nested MOD MENU (FILM LOOK / IMAGE / COMPOSE / RECIPE), persistent settings,
 and the SD-card mod loader.
