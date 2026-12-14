@@ -65,6 +65,7 @@ Run these before you open a pull request:
 S=path/to/card-speed/ffboot.bin
 python3 tools/test_og_words.py $S          # OPEN GATE words against stock 4.31
 python3 tools/test_og_label.py $S          # OPEN GATE label words
+python3 tools/test_section6_words.py FWUP0030.DAT   # section-6 words + GUI/font FNV hashes (off-card .DAT)
 python3 tools/cine/test_cine.py            # RED halation engine
 python3 tools/lut/tests/test_xlut.py       # LUT converter accuracy
 python3 tools/lut/tests/test_film.py       # LUT FILM files

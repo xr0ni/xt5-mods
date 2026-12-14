@@ -48,6 +48,12 @@ for d in "$STOCK" "$OUT"; do
     if ls "$d"/FWUP*.DAT "$d"/fwup*.dat >/dev/null 2>&1; then echo "refusing: an update DAT is in $d"; exit 1; fi
 done
 
+# Optional build-time section-6 check (when XCAPE_UPDATE_DAT or XCAPE_SECTION6 points to an off-card .DAT or stream).
+if [ -n "${XCAPE_SECTION6:-${XCAPE_UPDATE_DAT:-}}" ]; then
+    echo "== verifying section-6 words and FNV-1a routine hashes =="
+    "$PY" "$REPO/tools/test_section6_words.py" --target "$XCAPE_TARGET" "${XCAPE_SECTION6:-$XCAPE_UPDATE_DAT}"
+fi
+
 echo "== assembling the card image (loader + tables) and running the emulator check =="
 rm -rf "$OUT" "$OUT.plain"
 bash "$REPO/tools/build_sd_card_v8.sh" "$STOCK" "$OUT"
