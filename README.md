@@ -1,15 +1,15 @@
 <div align="center">
 
-<img src="docs/media/mods-banner.png" alt="MODS for Fujifilm X-T5" width="100%">
+<img src="docs/media/mods-banner.png" alt="XMOD for Fujifilm X-T5" width="100%">
 
 **Film looks, LUTs, custom crops and composition tools for the Fujifilm X-T5. They load from an SD
 card and are 100% reversible.**
 
 </div>
 
-> **MODS is a fork of [Fuji Xcape](#credits),** the X-T5 SD-card mod that I co-authored. It keeps
+> **XMOD is a fork of [Fuji Xcape](#credits),** the X-T5 SD-card mod that I co-authored. It keeps
 > Xcape's loader, hooks and still-effects engine, and changes what sits on top: a smaller menu with
-> only our features, a MODS badge on live view, user-typed aspect ratios, and `.cube` LUTs with a Mac
+> only our features, a XMOD badge on live view, user-typed aspect ratios, and `.cube` LUTs with a Mac
 > converter app.
 
 > ### 🛡️ You can't brick your camera
@@ -21,8 +21,8 @@ card and are 100% reversible.**
 
 <table>
 <tr>
-<td width="50%"><img src="docs/media/mods-liveview.png" alt="Live view with the MODS badge and a 2.39:1 crop"><br><sub><b>Live view</b>: the MODS badge shows the mod is loaded, and Surround View shades everything outside a custom 2.39:1 crop</sub></td>
-<td width="50%"><img src="docs/media/mods-film.png" alt="MODS menu, FILM LOOK tab"><br><sub><b>MODS menu</b>: five tabs in the camera's own UI font. FILM LOOK holds the effects baked into the JPEG</sub></td>
+<td width="50%"><img src="docs/media/mods-liveview.png" alt="Live view with the XMOD badge and a 2.39:1 crop"><br><sub><b>Live view</b>: the XMOD badge shows the mod is loaded, and Surround View shades everything outside a custom 2.39:1 crop</sub></td>
+<td width="50%"><img src="docs/media/mods-film.png" alt="XMOD menu, FILM LOOK tab"><br><sub><b>XMOD menu</b>: five tabs in the camera's own UI font. FILM LOOK holds the effects baked into the JPEG</sub></td>
 </tr>
 <tr>
 <td width="50%"><img src="docs/media/mods-tone.png" alt="TONE tab with the LUT row"><br><sub><b>TONE</b>: a <code>.cube</code> LUT from the card, then vignette, highlight roll-off and split toning</sub></td>
@@ -65,7 +65,7 @@ placeholder. The LUT Converter image is the app's own window render.</sub>
 Effects are baked into the JPEG when it is saved, and in-camera RAW conversion runs them too. The heavy
 ones run on all four of the camera's cores: LUT, halation, leaks, grain, tone and matte together take
 about 1.7 s on an L JPEG (6.6 s on one core). Full
-list, status and roadmap: [docs/MODS.md](docs/MODS.md).
+list, status and roadmap: [docs/XMOD.md](docs/XMOD.md).
 
 ## Install
 
@@ -75,7 +75,7 @@ list, status and roadmap: [docs/MODS.md](docs/MODS.md).
 2. Copy `ffboot.bin`, `marble_init.bin` and the `FUJIMOD` folder from a build to the card root.
 3. Put the card in the camera. Hold the **front dial + rear dial** while powering on.
 4. Press **MENU** once (this loads the mods; the stock menu is unchanged) and close it again. Then, on
-   the shooting screen, **push the front command dial** to open the MODS menu. The **MODS** badge on
+   the shooting screen, **push the front command dial** to open the XMOD menu. The **XMOD** badge on
    live view shows they are loaded. The dial push does nothing while the camera MENU is open, in playback,
    or for a moment while a photo is being saved (a ring of dots turns beside the badge until it is on
    the card).
@@ -89,12 +89,12 @@ Any 3D `.cube` "look" LUT for Rec.709/sRGB images works. Convert it once on a co
 
 - **Mac:** open **LUT Converter** (`tools/lut/mac/LUT-Converter.zip`, or build it with
   `sh tools/lut/mac/build_app.sh`), insert the card, pick a slot and drop `.cube` files on the window.
-  It asks for the name the MODS menu shows for each one (filled in from the file).
+  It asks for the name the XMOD menu shows for each one (filled in from the file).
   The first launch needs right-click → Open, because the app is signed ad hoc.
 - **Any computer:** `python tools/lut/cube_to_xlut.py MyLook.cube 1 /Volumes/CARD` (Python 3, no packages).
 
-Then pick it under **TONE → LUT** in the MODS menu, where each slot shows its name ("1: KODACHROME 64").
-**Q** in the MODS menu turns every effect off in one go. A LUT adds about 0.5 s to an L JPEG. Details:
+Then pick it under **TONE → LUT** in the XMOD menu, where each slot shows its name ("1: KODACHROME 64").
+**Q** in the XMOD menu turns every effect off in one go. A LUT adds about 0.5 s to an L JPEG. Details:
 [docs/LUTS.md](docs/LUTS.md).
 
 **TONE → LUT FILM** uses the same looks as a film simulation: pick a LUT FILM choice, then NOSTALGIC NEG.
@@ -119,7 +119,7 @@ See [docs/BUILDING.md](docs/BUILDING.md). In short: clang/lld and Python, then
 
 | Path | What |
 |---|---|
-| `mod/xt5-setup-category/` | The mods: C plus a little AArch64 assembly. `xcape.c` is the MODS menu, `items.c` the settings |
+| `mod/xt5-setup-category/` | The mods: C plus a little AArch64 assembly. `xcape.c` is the XMOD menu, `items.c` the settings |
 | `mod/xt5-core/` | The loader core that runs on the camera and loads the mods from the card |
 | `loader/` | The first-stage loader stub the SD card boots into |
 | `builder/` | Card assembly and the emulator checks |
@@ -129,8 +129,8 @@ See [docs/BUILDING.md](docs/BUILDING.md). In short: clang/lld and Python, then
 
 ## Credits
 
-MODS is built on **Fuji Xcape**, co-authored by Surgeon (EscapeTheShackles) and me (whoschandler). The
-loader, hooks, emulator and most of the still effects come from Xcape. MODS adds the reworked menu, the
+XMOD is built on **Fuji Xcape**, co-authored by Surgeon (EscapeTheShackles) and me (whoschandler). The
+loader, hooks, emulator and most of the still effects come from Xcape. XMOD adds the reworked menu, the
 live-view badge, custom aspect ratios and LUTs. LUT FILM follows sawdsawd's X-T5 hardware 3D table research.
 
 Personal research project for firmware 4.31. The X-T5 is not officially modifiable; this is

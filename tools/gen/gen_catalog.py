@@ -104,7 +104,7 @@ CATALOG={
 }
 
 # XCAPE first, MY second; the remaining stock tabs keep their relative order. STILLS removed (merged into LOOK).
-XORDER=["MODS","MY","REC","EXPOSE","LOOK","FOCUS","MONITOR","SETUP"]   # AUDIO tab removed
+XORDER=["XMOD","MY","REC","EXPOSE","LOOK","FOCUS","MONITOR","SETUP"]   # AUDIO tab removed
 
 # ---- build the tab -> pages -> rows structure from the catalog, pulling type/choices from the atlas.
 # Rows: (label, type, choices, setting, setting2). Pages: (name, rows, flavor). flavor 0 normal, 1 two-col, 2 segmented.
@@ -137,7 +137,7 @@ tabs["MY"]=[("RECIPES",r4([("C1",4,0,0),("C2",4,0,0),("C3",4,0,0),("C4",4,0,0),(
 # XCAPE feature rows carry mod-item setting ids 0xe02+item (menu_ids.h): every mod item except the recipe
 # picker (11, on MY): LEAKS0 HALO1 BORDERS2 STAMP3 GRAIN4 NR5 ULTRAFINE6 FRAMING7 ASPECT8 SURROUND9 DESQUEEZE10
 # MATTE12 VIGNETTE13 ROLLOFF14 SPLIT15 DCROP16. (SYSTEM page removed upstream.)
-tabs["MODS"]=[("FILM LOOK",r4([("LIGHT LEAKS",1,7,0xe02),("HALATION",1,7,0xe03),("FILM BORDERS",1,6,0xe04),("DATE STAMP",1,7,0xe05),("GRAIN",1,5,0xe06)]),0),
+tabs["XMOD"]=[("FILM LOOK",r4([("LIGHT LEAKS",1,7,0xe02),("HALATION",1,7,0xe03),("FILM BORDERS",1,6,0xe04),("DATE STAMP",1,7,0xe05),("GRAIN",1,5,0xe06)]),0),
                ("TONE",r4([("VIGNETTE",1,4,0xe0f),("HL ROLLOFF",1,3,0xe10),("SPLIT TONING",1,9,0xe11)]),0),   # x70 TONE ports (items 13,14,15)
                ("COMPOSE",r4([("FRAMING",1,7,0xe09),("ASPECT RATIO",1,7,0xe0a),("SURROUND VIEW",1,3,0xe0b),("DIGITAL CROP",1,5,0xe12),("MATTE",1,7,0xe0e),("DESQUEEZE",1,7,0xe0c)]),0),
                ("IMAGE",r4([("HIGH ISO NR BELOW -4",1,4,0xe07),("JPEG ULTRAFINE",1,2,0xe08)]),0)]

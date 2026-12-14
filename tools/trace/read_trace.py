@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read the MODS hang trace off a running (or frozen) X-T5 over USB, and decode it.
+"""Read the XMOD hang trace off a running (or frozen) X-T5 over USB, and decode it.
 
 The mods keep a ring of timestamped events in RAM (mod/xt5-setup-category/trace.h). After a freeze, plug
 the USB cable in and run this: it reads the ring with the camera's FF80 ReadMemory command and prints the

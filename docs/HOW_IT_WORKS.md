@@ -50,7 +50,7 @@ From then on, every time the relevant firmware function runs, our code gets a tu
 Two rules that cost us several camera freezes, now baked in:
 - The firmware restores some of those patched instructions on its own: about 21.5-25 seconds after
   power-on it reloads a whole block of its code (section 5, `0x28eb000..0x3400000`) from flash, and 14 of
-  our 15 hooks are in it (opening MODS, its buttons, every still effect). The one hook outside it, the
+  our 15 hooks are in it (opening XMOD, its buttons, every still effect). The one hook outside it, the
   on-screen display hook, asks the loader to check the others on every displayed frame. A hook seen back
   at its stock value twice in a row is installed again, with the same checks as the first install. The
   loader also checks on every camera mode change and whenever the menu opens. DIAG.TXT counts the

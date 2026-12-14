@@ -340,7 +340,7 @@ def main():
             call(sym['fm_og_label_poll'][0])
             assert struct.unpack('<I', uc.mem_read(0x58E9E8, 4))[0] == 0x005DFA38, \
                 'the 6.2K icon must go back to stock'
-        # MODS: never under a running movie stream. In MOVIE a change is held; it is written once out of MOVIE
+        # XMOD: never under a running movie stream. In MOVIE a change is held; it is written once out of MOVIE
         # (fm_og4k_poll), and so is the re-apply after the section 5 reload.
         if 'fm_og_deferred' in sym:
             MOVIE = 0x04AB717C
@@ -1080,7 +1080,7 @@ def desqueeze_check(uc, call, sym):
 
 
 def xcape_check(uc, call, sym):
-    """MODS menu (xcape.c): build a mock OSD plane, open the menu, draw every tab, the value list and the tab-bar
+    """XMOD menu (xcape.c): build a mock OSD plane, open the menu, draw every tab, the value list and the tab-bar
     focus, render PNGs, and drive the input hook: front-dial push opens/closes, MENU passes through to stock,
     DOWN moves the row, RIGHT changes the value in the item store, OK opens the list and OK keeps a choice."""
     width, height, stride = 960, 640, 0xF00
@@ -1207,23 +1207,23 @@ def xcape_check(uc, call, sym):
     w32('fm_xcape_on', 0); w32('fm_osd_frames', 0) if 'fm_osd_frames' in sym else None
     uc.mem_write(CURSOR + 0x1AB8, struct.pack('<I', 1))                     # the camera MENU open (REC underneath)
     ev = key(0x44)
-    assert ev == 0x44 and r32('fm_xcape_on') == 0, ('MODS must not open over the camera MENU (froze the camera)', ev)
+    assert ev == 0x44 and r32('fm_xcape_on') == 0, ('XMOD must not open over the camera MENU (froze the camera)', ev)
     uc.mem_write(CURSOR + 0x1AB8, struct.pack('<I', 0))                     # the plain shooting screen
     if 'fm_trace_log' in sym:
         trace = sym['fm_trace_log'][0]
         uc.mem_write(0x25F4F24, struct.pack('<I', 4))                       # a stock screen change pending
         ev = key(0x44)
-        assert ev == 0x44 and r32('fm_xcape_on') == 0, ('MODS must not open mid screen change', ev)
+        assert ev == 0x44 and r32('fm_xcape_on') == 0, ('XMOD must not open mid screen change', ev)
         uc.mem_write(0x25F4F24, struct.pack('<I', 0))
         uc.mem_write(trace + emu_ports.fmtrace.OFFSET['still_depth'], struct.pack('<I', 1))   # still in progress
-        assert key(0x44) == 0 and r32('fm_xcape_on') == 1, 'MODS must open during a still'
-        uc.mem_write(0x25F4F18, struct.pack('<I', 4))                       # playback while open: MODS closes
-        assert key(0x3) == 3 and r32('fm_xcape_on') == 0, 'leaving live view must close MODS and pass the key'
+        assert key(0x44) == 0 and r32('fm_xcape_on') == 1, 'XMOD must open during a still'
+        uc.mem_write(0x25F4F18, struct.pack('<I', 4))                       # playback while open: XMOD closes
+        assert key(0x3) == 3 and r32('fm_xcape_on') == 0, 'leaving live view must close XMOD and pass the key'
         uc.mem_write(0x25F4F18, struct.pack('<I', 3))
         emu_ports.card_quiet(uc, sym)
     uc.mem_write(0x25F4F18, struct.pack('<I', 4))                           # PLAY: the push is stock's
     ev = key(0x44)
-    assert ev == 0x44 and r32('fm_xcape_on') == 0, ('MODS must not open in playback, push passed to stock', ev)
+    assert ev == 0x44 and r32('fm_xcape_on') == 0, ('XMOD must not open in playback, push passed to stock', ev)
     uc.mem_write(0x25F4F18, struct.pack('<I', 3))
     ev = key(0x44)
     assert r32('fm_xcape_on') == 1 and ev == 0, ('front-dial push must open the menu and be consumed', ev)
@@ -1259,7 +1259,7 @@ def xcape_check(uc, call, sym):
     key(0x46)
     assert r32('fm_xc_tab') == 3, 'front dial must switch tabs'
     ev = key(0x9)
-    assert r32('fm_xcape_on') == 0 and ev == 0, 'BACK must close MODS and be consumed (no stock menu under it)'
+    assert r32('fm_xcape_on') == 0 and ev == 0, 'BACK must close XMOD and be consumed (no stock menu under it)'
     print('mods menu input ok: rows, value step, list keep, tab bar, front dial tabs, BACK closes')
 
     # CUSTOM aspect ratio: list -> Custom opens the digit editor; digits edit; OK stores; BACK cancels.
@@ -1358,7 +1358,7 @@ def xcape_check(uc, call, sym):
     key(0x9); call(set_apply, 0xe02 + 17, 0)
     print('mods lut names ok: header titles cleaned (KODAK PORTRA 400 WARM), untitled / bad / unread slots fall back')
     w32('fm_xcape_on', 0)
-    # Live view (README image): the MODS badge with ASPECT RATIO CUSTOM 2.39:1 and SURROUND VIEW semi-transparent.
+    # Live view (README image): the XMOD badge with ASPECT RATIO CUSTOM 2.39:1 and SURROUND VIEW semi-transparent.
     uc.mem_write(CURSOR + 0x1AB8, struct.pack('<I', 0))               # stock MENU closed
     uc.mem_write(sym['fm_aspect_custom'][0], struct.pack('<HH', 239, 100))
     call(set_apply, 0xe02 + 8, 7); call(set_apply, 0xe02 + 9, 1)
@@ -1390,7 +1390,7 @@ def xcape_check(uc, call, sym):
         print(f'saving spinner ok: plate {min(quiet)}..{right} quiet, ring to x {max(extra)} while a still is in '
               'progress, gone once quiet')
     uc.mem_write(CURSOR + 0x1AB8, struct.pack('<I', 1))
-    print(f'xcape ok: MODS menu (graphite {graphite} + bone {bone}), 5 tabs + list + tab focus paint')
+    print(f'xcape ok: XMOD menu (graphite {graphite} + bone {bone}), 5 tabs + list + tab focus paint')
 
 
 def focal_check(uc, call, sym):
@@ -2060,7 +2060,7 @@ def osd_check(uc, call, sym, items):
     # The credits wordmark draws top-left in REC whenever MENU is closed (credits.c). Isolate it (a fixed
     # top-left box) so the guide/aspect geometry below is unaffected, and confirm it hides with MENU open.
     credit = render(0)
-    assert len(credit) > 50 and max(y for _, y in credit) < 100, ('MODS badge missing or outside its box', len(credit))
+    assert len(credit) > 50 and max(y for _, y in credit) < 100, ('XMOD badge missing or outside its box', len(credit))
     assert render(0, menu_open=True) == set() and render(1, menu_open=True) == set()
     def rg(guide, menu_open=False):             # guide/aspect pixels with the credit stripped
         return render(guide, menu_open) - credit

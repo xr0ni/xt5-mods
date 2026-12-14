@@ -1,6 +1,6 @@
 # SD-card boot speed
 
-How long the X-T5 takes from power-on (dials held) to live view with a MODS card, and how the card is
+How long the X-T5 takes from power-on (dials held) to live view with a XMOD card, and how the card is
 built for it.
 
 | Card | Loader (`marble_init.bin`) | Bytes read from the card | Power-on to live view |
@@ -12,7 +12,7 @@ built for it.
 **The card can be exFAT** (how cameras and computers format cards over 32 GB) or FAT32. The loaders
 before this one read FAT32 only. The ~2.3 s is Immanuel Lam's measurement on an X-T5 4.31 with the same
 loader, the same options (`lz4,hs`) and a mod card of the same size, on an exFAT Samsung PRO Ultimate
-512 GB (x70view `research/xt5-431/sd-boot-speed.md`). **MODS V1.2 boots from an exFAT card on an X-T5
+512 GB (x70view `research/xt5-431/sd-boot-speed.md`). **XMOD V1.2 boots from an exFAT card on an X-T5
 with every feature working** (2026-12-09, camera test); its boot time has not been measured.
 
 ## How the fast boot works
@@ -129,11 +129,11 @@ are the loader code itself and two pointers that each point at the same place in
   - The same reader, compiled for the Mac, read our packed `ffboot.bin` back byte for byte from exFAT
     images formatted by macOS (`diskutil`, MBR): a contiguous file, and one forced into 9 fragments, so
     the cluster-chain path ran.
-- **Verified on the camera (2026-12-09):** MODS V1.2 on this loader boots an X-T5 from an exFAT card
+- **Verified on the camera (2026-12-09):** XMOD V1.2 on this loader boots an X-T5 from an exFAT card
   (macOS `diskutil`, MBR, 128 KiB clusters), and every feature works. Immanuel Lam also booted the
   loader's sources on an X-T5 from exFAT and FAT32 with an older Xcape card.
 - **Not verified here:** the loader in an emulator (x70view's `test_speed.py` needs FujiMod's native
-  emulator build), and MODS's own boot time.
+  emulator build), and XMOD's own boot time.
 - **If a fast-boot card does not boot:** the lamp blinks the error in red (table above). Pull the
   battery and take the card out, and the camera boots stock from flash. Nothing in flash is written.
   On a FAT32 card, copying the previous `marble_init.bin` and `ffboot.bin` back returns it to the

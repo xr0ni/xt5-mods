@@ -281,7 +281,7 @@ static bool shooting_screen(void)
 }
 
 /* Section 5 reload (mod/xt5-core/core.c, rehook): the camera puts APP_B back from flash ~21.5-25 s after
- * power-on, undoing 14 of our hook words (opening MODS, its input, every still effect). This hook is in
+ * power-on, undoing 14 of our hook words (opening XMOD, its input, every still effect). This hook is in
  * APP_A, which is never reloaded, and runs on every displayed frame, so it asks the core to check them each
  * time: 14 word reads while all is well. The core writes the slot at load (XCAPE.BIN header, last word). */
 uint32_t (*volatile fm_core_rehook)(void);

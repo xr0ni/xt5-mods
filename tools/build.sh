@@ -73,7 +73,7 @@ if [ -n "$SPEED" ] && "$PY" -c "import struct,sys; sys.exit(open(sys.argv[1],'rb
 fi
 
 # OPEN GATE is a runtime feature, not a build step: og_words.c applies its words from the menu
-# (MODS > IMAGE > OPEN GATE) and re-applies them after the section-5 reload. Nothing here patches
+# (XMOD > IMAGE > OPEN GATE) and re-applies them after the section-5 reload. Nothing here patches
 # ffboot.bin. research/xt5-431/opengate-CORRECTION.md has the word table and why the capture window, not
 # the encoder canvas, is what had to change; tools/test_og_words.py re-derives every stock word.
 

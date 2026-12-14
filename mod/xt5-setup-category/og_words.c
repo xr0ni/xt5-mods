@@ -152,7 +152,7 @@ static int og_apply(int on)
     return ok == OG_COUNT;
 }
 
-/* MODS: OPEN GATE changes only outside MOVIE. The words set the sensor readout, frame timing and ISP
+/* XMOD: OPEN GATE changes only outside MOVIE. The words set the sensor readout, frame timing and ISP
  * geometry that movie mode is built from; changing them under a running movie stream (turning OPEN GATE
  * off in 4K HQ) left the camera stuck with the green lamp blinking until a battery pull (camera test
  * 2026-12-09). So a change made in MOVIE is held (og_want) and written by fm_og4k_poll once the camera is

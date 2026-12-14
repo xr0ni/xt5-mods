@@ -1,4 +1,4 @@
-// LUT Converter: drag .cube files onto the window to make FUJIMOD/LUTS/LUT<n>.BIN for the MODS LUT row
+// LUT Converter: drag .cube files onto the window to make FUJIMOD/LUTS/LUT<n>.BIN for the XMOD LUT row
 // (mod/xt5-setup-category/lut.c). The conversion is a line-by-line port of tools/lut/xlut.py (build_nodes
 // and pack), so the files are byte-identical to `python tools/lut/cube_to_xlut.py`.
 //
@@ -470,11 +470,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Ask for the name shown in the MODS menu; nil = skip this file.
+    /// Ask for the name shown in the XMOD menu; nil = skip this file.
     func askName(_ suggested: String, slot: Int, file: String) -> String? {
         let a = NSAlert()
         a.messageText = "Name for LUT \(slot)"
-        a.informativeText = "\(file)\n\nShown in the MODS menu as \"\(slot): NAME\". About 20 characters fit."
+        a.informativeText = "\(file)\n\nShown in the XMOD menu as \"\(slot): NAME\". About 20 characters fit."
         let f = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
         f.stringValue = suggested
         a.accessoryView = f
@@ -526,7 +526,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !FileManager.default.fileExists(atPath: base.path) {
             try? packFilm(buildFilmTable(nil)).write(to: base)
         }
-        status.stringValue = lines.joined(separator: "\n") + "\nIn the MODS menu: TONE → LUT, or LUT FILM (then NOSTALGIC NEG)."
+        status.stringValue = lines.joined(separator: "\n") + "\nIn the XMOD menu: TONE → LUT, or LUT FILM (then NOSTALGIC NEG)."
         if first <= 7 { slot.selectItem(at: first - 1) }
     }
 }

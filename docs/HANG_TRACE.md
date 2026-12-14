@@ -3,7 +3,7 @@
 A freeze leaves nothing on the card: it is a hang, not a crash, so no handler runs, and the SD card is often
 what is stuck. So the mods keep a **trace** instead: a ring of the last 384 timestamped events in RAM
 (`mod/xt5-setup-category/trace.h`). Every risky step logs a begin and an end: each still effect, the JPEG
-encodes, key presses, the MODS menu opening and the stock MENU/BACK it fires, and every card file
+encodes, key presses, the XMOD menu opening and the stock MENU/BACK it fires, and every card file
 open/read/write/close/delete. After a freeze you read the ring over USB, and the last step that began but
 never ended is where the camera stopped.
 
@@ -35,7 +35,7 @@ reach the mods, though, so they can save the state to the card instead (`hangdum
 
 - **automatically**, on any key press once a stock screen change has been pending for over 15 s. This writes
   `HANG.BIN` once per power-on, so the first dump is kept: its trace still covers the moments before the freeze;
-- **on request**: press **BACK five times within 4 s** on the frozen camera (outside the MODS menu and the
+- **on request**: press **BACK five times within 4 s** on the frozen camera (outside the XMOD menu and the
   stock MENU, where BACK is navigation). This writes `HANGB.BIN`.
 
 It is never written while a photo is being processed or within 10 s of one, and at most once a minute. The
@@ -57,7 +57,7 @@ is from its last task switch: say nothing from it.
 An illustrative example (made up, not from a camera):
 
 ```
-MODS trace v1: 1830 events logged, 384 kept (ring of 384), timer 9.80 MHz
+XMOD trace v1: 1830 events logged, 384 kept (ring of 384), timer 9.80 MHz
   last activity      0.000 s ago   (time reference)
   last OSD frame     3.912 s ago   frames 5210      <- the display stopped ~4 s before the last event
   last key           0.000 s ago   keys 88
@@ -87,7 +87,7 @@ Opening card files while the camera is still saving a photo is known to hang (`s
 | `DIAG.TXT`, RAW-crop sidecars | postponed |
 | `ATLAS*.TXT`, LUT names, `LUTTIME.TXT` | skipped; done at the next quiet menu open |
 
-While it is true, a small ring of dots turns beside the MODS badge on live view, and a MODS push is
+While it is true, a small ring of dots turns beside the XMOD badge on live view, and a XMOD push is
 ignored. The ring is drawn only on frames the camera presents anyway, so it can pause while the display is
 not refreshing.
 

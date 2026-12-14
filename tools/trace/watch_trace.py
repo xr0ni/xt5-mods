@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Follow the MODS trace live over USB: print each new event as the camera logs it (read-only).
+"""Follow the XMOD trace live over USB: print each new event as the camera logs it (read-only).
 
 Same setup as read_trace.py (USBDEBUG.TXT on the card, Auto Power Off off, USB cable). Polls the ring's
 header, reads only the entries logged since the last poll, prints them with times, and appends the raw

@@ -308,7 +308,7 @@ def main():
     assert WORDS + len(table) <= CARD_BSS[0] and stock[WORDS:WORDS + len(table)] == bytes(len(table))
 
     # Only items on a stock sub-category page get a leaf node (and an ordinal); the later ones (12 on) are on
-    # the MODS menu only.
+    # the XMOD menu only.
     assert all(first + count <= len(ORDINALS) for _, first, count, _ in cats), 'more page items than leaf ordinals'
     assert len(cats) == len(CATEGORY_ORDINALS) == CATEGORIES, 'category count'
     assert v2.u64(stock, NODE_BY_ORDINAL + 8 * 530) == v2.POWER_NODE      # the table is what we think

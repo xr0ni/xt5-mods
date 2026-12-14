@@ -1,4 +1,4 @@
-/* MODS menu: the full-screen menu for our own features only, opened by the front-dial push. The camera's
+/* XMOD menu: the full-screen menu for our own features only, opened by the front-dial push. The camera's
  * factory settings stay in Fuji's own MENU; nothing here reads or writes them.
  *
  * Layout (960 x 640 OSD plane, camera-native "direction B", design/mods-menu-b.html): five tabs across the
@@ -60,7 +60,7 @@ enum {
 /* ---- what the menu shows -------------------------------------------------------------------------------- */
 enum { I_LEAKS, I_HALO, I_BORDERS, I_STAMP, I_GRAIN, I_NR, I_JPEG, I_FRAMING, I_ASPECT, I_SURROUND,
        I_DESQUEEZE, I_RECIPE, I_MATTE, I_VIGNETTE, I_ROLLOFF, I_SPLIT, I_DCROP, I_LUT, I_LUTFILM, I_OPENGATE };
-_Static_assert(SETUP_CATEGORY_ITEMS == 20, "items.c order: update the MODS menu tables");
+_Static_assert(SETUP_CATEGORY_ITEMS == 20, "items.c order: update the XMOD menu tables");
 
 enum { TAB_FILM, TAB_TONE, TAB_COMPOSE, TAB_IMAGE, TAB_RECIPE, TABS };
 struct tab { const char *name; uint8_t n; uint8_t item[ROWS_MAX]; };
@@ -462,7 +462,7 @@ static void draw_alloff(const struct fm_osd *o)
     fm_osd_frame(o, x0, (unsigned)y0, x1, (unsigned)(y0 + h), 2, C_HAIR);
     text(o, &fm_font_mich10, x0 + 28, y0 + 22, "QUICK RESET", C_BONE56);
     text(o, &fm_font_mich19, x0 + 28, y0 + 64, "All effects off?", C_BONE);
-    text(o, &fm_font_mich10, x0 + 28, y0 + 136, "Every MODS row goes to Off.", C_BONE86);
+    text(o, &fm_font_mich10, x0 + 28, y0 + 136, "Every XMOD row goes to Off.", C_BONE86);
     text(o, &fm_font_mich10, x0 + 28, y0 + 168, "Camera settings and custom ratio are kept.", C_BONE56);
 }
 
@@ -722,15 +722,15 @@ void fm_camfont_capture(void);   /* menu.c */
  * the menu on; closing fires BACK (operation 30). */
 #define XC_OPEN_CODE 0x44u
 /* Stock UI state (x70view research/xt5-431/ff80-f7-live-read.md: both read 3 / 0 in live REC). Camera,
- * 2026-12-05: MODS opened ~6 s after a multi-effect still, the forced MENU/BACK ran, then MENU and playback
+ * 2026-12-05: XMOD opened ~6 s after a multi-effect still, the forced MENU/BACK ran, then MENU and playback
  * stayed locked with the card lamp orange, and `pending` read 4 (stuck) with our BACK (30) in the op slot. */
 #define UI_MODE    ((const volatile uint32_t *)0x025f4f18u)
 enum { UI_REC = 3 };
 #define UI_PENDING ((const volatile uint32_t *)0x025f4f24u)
-/* No stock screen changes (camera runs 2026-12-07, HANG.BIN and a live USB trace): MODS used to fire the
+/* No stock screen changes (camera runs 2026-12-07, HANG.BIN and a live USB trace): XMOD used to fire the
  * stock MENU operation on open and BACK on close, so the GUI compositor would run. Both freezes came from
  * those forced changes (a BACK while MENU was settling; a second MENU while the first had not resolved),
- * and the stock menu took seconds to come up, so MODS drew nothing for 3 s after a push. MODS now opens
+ * and the stock menu took seconds to come up, so XMOD drew nothing for 3 s after a push. XMOD now opens
  * and closes over live view on its own: the compositor is asked for a frame with fm_osd_repaint (the
  * live-view repaint the badge and guides already use), and no stock UI request is ever made. */
 void fm_input_hook(void)
@@ -768,12 +768,12 @@ void fm_input_hook(void)
             fm_keep_awake();
             fm_camfont_capture();             /* menu.c: camera font, once */
             ev[0] = 0;
-            fm_osd_repaint();                 /* draw MODS on the next frame (no stock MENU) */
+            fm_osd_repaint();                 /* draw XMOD on the next frame (no stock MENU) */
         }
         return;                               /* MENU and all else fall through to stock */
     }
 
-    if (*UI_MODE != UI_REC) {                 /* left live view (playback, a stock screen): MODS closes */
+    if (*UI_MODE != UI_REC) {                 /* left live view (playback, a stock screen): XMOD closes */
         fm_xcape_close();
         return;                               /* the key is stock's */
     }
@@ -798,7 +798,7 @@ void fm_input_hook(void)
     case 0x2c:           fm_xcape_input(XCK_Q); break;         /* Q: "All effects off?" (code from Xcape V1, camera-tested) */
     case 0x45:           fm_xcape_input(XCK_TABPREV); break;   /* front dial L */
     case 0x46:           fm_xcape_input(XCK_TABNEXT); break;   /* front dial R */
-    case 0x9:            fm_xcape_input(XCK_BACK); break;      /* BACK: close a list/editor, or MODS (consumed) */
+    case 0x9:            fm_xcape_input(XCK_BACK); break;      /* BACK: close a list/editor, or XMOD (consumed) */
     case 0x7: case 0x5f: fm_xcape_close(); handled = 0; break; /* half-shutter / Record: back to live view */
     default: handled = 0; break;
     }

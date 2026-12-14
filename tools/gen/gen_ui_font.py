@@ -5,7 +5,7 @@ FDIR = os.path.join(_ROOT, "research", "xt5-431", "design", "fonts")
 OUT = os.path.join(_ROOT, "mod", "xt5-setup-category")
 CHARS="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ./:-+%'(),&"
 # (font file, C-name prefix, [sizes])
-# MODS menu (xcape.c): three sizes, which also pick the camera-font sizes (text.c cf_map). Michroma itself
+# XMOD menu (xcape.c): three sizes, which also pick the camera-font sizes (text.c cf_map). Michroma itself
 # is only drawn before the camera font is captured (and in the emulator).
 JOBS=[("Michroma-Regular.ttf","mich",[10,17,19])]
 

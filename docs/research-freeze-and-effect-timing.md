@@ -62,7 +62,7 @@ What not to do:
 
 ## Camera tests that decide it
 
-1. **Control: effects off.** In MODS, press Q to open All off, then OK. Shoot the same way that froze before. A freeze here means the effects themselves are not the trigger. Suspects would then be the MODS menu, the recipe and Exif step, or the card guard.
+1. **Control: effects off.** In XMOD, press Q to open All off, then OK. Shoot the same way that froze before. A freeze here means the effects themselves are not the trigger. Suspects would then be the XMOD menu, the recipe and Exif step, or the card guard.
 2. **Duration only.** Put `FUJIMOD/STALL.TXT` on the card containing `2500`. Settings can stay as they are. Hook B now waits 2.5 s on every shot and draws nothing (the effects are skipped); trace FX 15 shows that the wait ran.
    - If this freezes, the length of the stall is the trigger. Cap hook B at a budget of about 300–400 ms and skip anything over it (`FX_SKIPPED` already exists).
    - If it does not freeze, the stall length is a red herring. Bisect the effects instead: LEAKS and HALATION clean and invalidate stock buffers themselves, and the recipe and Exif steps are also suspects.

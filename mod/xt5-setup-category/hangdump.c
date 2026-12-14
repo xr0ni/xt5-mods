@@ -29,7 +29,7 @@
 #if FM_XC_HANG_DUMP
 
 extern uint64_t fm_clock_hz;            /* datestamp.c */
-extern volatile uint32_t fm_xcape_on;   /* xcape.c: the MODS menu is open */
+extern volatile uint32_t fm_xcape_on;   /* xcape.c: the XMOD menu is open */
 extern const volatile unsigned char menu_cursor[];
 enum { CURSOR_ACTIVE = 0x1ab8 };        /* stock MENU open (credits.c) */
 
@@ -225,7 +225,7 @@ void fm_hang_key(unsigned code, unsigned phase)
     } else {
         pending_since = 0;
     }
-    /* BACK closes the MODS menu and steps back in the stock MENU: presses there are navigation, not a
+    /* BACK closes the XMOD menu and steps back in the stock MENU: presses there are navigation, not a
      * request (a freeze while opening MENU leaves a request pending, which the automatic path covers). */
     if (code == KEY_BACK && !fm_xcape_on && !*(const volatile uint32_t *)(menu_cursor + CURSOR_ACTIVE)) {
         for (unsigned i = 0; i + 1 < PRESSES; ++i)

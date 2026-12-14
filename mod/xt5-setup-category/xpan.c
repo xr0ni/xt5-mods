@@ -56,7 +56,7 @@ static const uint16_t ratios[FM_ASPECT_VALUES][2] = {
     {0, 0}, {17, 6}, {65, 24}, {239, 100}, {47, 20}, {37, 20}, {7, 6}, {0, 0},   /* CUSTOM: fm_aspect_custom */
 };
 
-/* CUSTOM (value 7): width : height in hundredths, set in the MODS menu and kept in RATIO.TXT (menu.c). */
+/* CUSTOM (value 7): width : height in hundredths, set in the XMOD menu and kept in RATIO.TXT (menu.c). */
 volatile uint16_t fm_aspect_custom[2] = {220, 100};
 
 int fm_ratio_parse(const char *s, unsigned n, uint16_t out[2])

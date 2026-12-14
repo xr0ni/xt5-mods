@@ -1,6 +1,6 @@
-# Working on MODS
+# Working on XMOD
 
-MODS is a private fork of Fuji Xcape for the Fujifilm X-T5 on firmware **4.31**. This page covers how to
+XMOD is a private fork of Fuji Xcape for the Fujifilm X-T5 on firmware **4.31**. This page covers how to
 build it, how to test a change, and how to get it merged. Keep the repository, its builds and its
 releases to the people who have access.
 
@@ -16,7 +16,7 @@ releases to the people who have access.
 - **The camera stays safe.** Nothing here writes to the camera's internal flash. Don't add anything that
   does, don't use service mode, and never put a `FWUP*.DAT` on a card. Recovery is always: battery out,
   card out, power on.
-- **X-T5 only.** Upstream Xcape also builds for the X-E5. MODS doesn't, so don't port, build or test X-E5
+- **X-T5 only.** Upstream Xcape also builds for the X-E5. XMOD doesn't, so don't port, build or test X-E5
   changes here.
 
 ## Set up
@@ -99,7 +99,7 @@ Report what you tested on the camera in the pull request, and say plainly what y
 | Call a stock function | [docs/BASE.md](docs/BASE.md) and `firmware/xt5-431/symbols.tsv` |
 | Add a menu row | `mod/xt5-setup-category/items.c`, and [docs/BUILDING.md](docs/BUILDING.md#change-a-mod-or-add-a-menu-row) |
 | Work on LUTs | [docs/LUTS.md](docs/LUTS.md) |
-| See what exists and what's planned | [docs/MODS.md](docs/MODS.md) |
+| See what exists and what's planned | [docs/XMOD.md](docs/XMOD.md) |
 
 **Check upstream before you build something.** Search
 [x70view](https://github.com/justjake/x70view), Fuji Xcape and FujiMod, including their open pull
@@ -114,7 +114,7 @@ requests, for the feature first. Most X-T5 features have prior work somewhere.
 **Syncing from Xcape.** Bring upstream X-T5 changes in with `git cherry-pick -x`, so each commit keeps its
 author and names its source. Skip X-E5-only commits.
 
-**Sending work upstream.** MODS work doesn't go to Xcape, x70view or anywhere else outside this
+**Sending work upstream.** XMOD work doesn't go to Xcape, x70view or anywhere else outside this
 repository unless the maintainer agrees to it first.
 
 ## Releases
@@ -124,5 +124,5 @@ A maintainer makes them:
 1. Set `CREDITS_VER` in `mod/xt5-setup-category/credits.c` (the badge on live view).
 2. Build from `main` and run the tests.
 3. Test the card on the camera.
-4. Tag `vX.Y` and publish a GitHub release with `MODS-vX.Y-card.zip` (`ffboot.bin`, `marble_init.bin`,
+4. Tag `vX.Y` and publish a GitHub release with `XMOD-vX.Y-card.zip` (`ffboot.bin`, `marble_init.bin`,
    `FUJIMOD/`, `INSTALL.txt`) and the LUT Converter zip. Use the notes of the last release as the template.

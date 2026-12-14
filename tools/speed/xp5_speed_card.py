@@ -1,4 +1,4 @@
-# Vendored for MODS from x70view branch immanuel-lam/xp5-sd-speed-exfat-on-2617 (19ef73436d,
+# Vendored for XMOD from x70view branch immanuel-lam/xp5-sd-speed-exfat-on-2617 (19ef73436d,
 # tools/sd-card-loaders/xp5_speed_card.py, Immanuel Lam; speed loader from ILFforever's #2617, after
 # M0NST3RKILL's #2482). One change: the other files in CARD are not copied to OUT. The layout next to it
 # (sd-boot-v1-xp5-speed-loader.generated.*) is the exFAT speed loader built from that branch with the
@@ -169,7 +169,7 @@ def main() -> None:
     args.out.mkdir(parents=True, exist_ok=False)
     for name, data in out_files.items():
         (args.out / name).write_bytes(data)
-    # MODS: only the two boot files are written; nothing else in CARD (never an update DAT) is copied.
+    # XMOD: only the two boot files are written; nothing else in CARD (never an update DAT) is copied.
     summary = {'flags': flags, 'flag_names': sorted(set(names)), 'packed_bytes': packed_bytes,
                'files': {p.name: {'size': p.stat().st_size,
                                   'sha256': hashlib.sha256(p.read_bytes()).hexdigest()}

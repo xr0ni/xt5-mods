@@ -25,7 +25,7 @@ static unsigned glyph_index(unsigned char c)
  * Edges are blended (fm_osd_run.blend) in 16 levels. Atlas layout: fm_cf_w[i] advance (source px),
  * fm_cf_off[i] NIBBLE offset (even) in fm_cf_px of a fm_cf_w[i] x fm_cf_h block of 4-bit coverage (low nibble
  * first; the stock engine's 16 levels, so lossless): 64 K px in 32 KB. */
-enum { CF_N = 96, CF_PIX = 32768 };             /* 0x20..0x7f: lower case too (MODS menu Title Case) */
+enum { CF_N = 96, CF_PIX = 32768 };             /* 0x20..0x7f: lower case too (XMOD menu Title Case) */
 volatile uint32_t fm_cf_ready;                     /* set last, after the atlas is complete */
 uint32_t fm_cf_h, fm_cf_captop, fm_cf_caph;        /* source line height, 'H' top row and cap height */
 uint8_t fm_cf_w[CF_N];
@@ -60,7 +60,7 @@ static const struct cf_map *cf_map(const struct fm_font *f)
                     bot = r, seen = 1;
                 }
             unsigned ch = seen ? bot - top + 1 : f->h / 2;
-            /* target cap height per Michroma size (MODS menu: mich10 -> 14, mich17 -> 21, mich19 -> 27 px) */
+            /* target cap height per Michroma size (XMOD menu: mich10 -> 14, mich17 -> 21, mich19 -> 27 px) */
             unsigned tc = ch <= 7 ? ch * 2 : ch <= 9 ? ch * 12 / 5 : ch <= 15 ? ch * 9 / 5 : ch * 3 / 2;
             uint32_t scale = (uint32_t)(((uint64_t)tc << 16) / (fm_cf_caph ? fm_cf_caph : 21));
             /* screen row of the source's row 0: target caps centred on Michroma's caps */

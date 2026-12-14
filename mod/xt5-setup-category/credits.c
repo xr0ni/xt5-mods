@@ -1,4 +1,4 @@
-/* Credits overlay: a "MODS" wordmark (shows the mod is loaded) (Michroma, credits_font.generated.c) with a small version line
+/* Credits overlay: a "XMOD" wordmark (shows the mod is loaded) (Michroma, credits_font.generated.c) with a small version line
  * beneath it, drawn top-left on every live-view OSD plane, hidden while MENU is open. Solid runs only
  * (the plane is RLE, osd.h), so the glyphs are 1-bit; a dark drop shadow keeps them legible over bright
  * scenes. Wordmark and version are two natively-rendered font sizes. Text/style are the #defines below.
@@ -14,7 +14,7 @@
 
 extern const volatile unsigned char menu_cursor[];
 
-#define CREDITS_TEXT   "MODS"
+#define CREDITS_TEXT   "XMOD"
 #define CREDITS_VER    "V1.5"              /* small line beneath; "" to drop it */
 #define CREDITS_STYLE  2               /* 0 = plain white, 1 = drop shadow, 2 = dark plate */
 #define CREDITS_MARGIN_DIV 44u         /* margin = plane width / this (22px at 960) */

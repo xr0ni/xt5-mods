@@ -26,8 +26,8 @@
     X(FX)              /* still effect starting: a = FM_FX_* id                                    */ \
     X(FX_DONE)         /* still effect finished: a = FM_FX_* id                                    */ \
     X(KEY)             /* input hook: a = event code, b = phase                                    */ \
-    X(XC_OPEN)         /* MODS menu opened                                                          */ \
-    X(XC_CLOSE)        /* MODS menu closed                                                          */ \
+    X(XC_OPEN)         /* XMOD menu opened                                                          */ \
+    X(XC_CLOSE)        /* XMOD menu closed                                                          */ \
     X(STOCK_OP)        /* stock UI operation fired: a = op (23 MENU, 30 BACK), b = code            */ \
     X(STOCK_OP_DONE)   /* stock UI operation returned                                               */ \
     X(MENU_SESSION)    /* menu lookup, new session: a = id, b = busy                               */ \
@@ -51,7 +51,7 @@
     X(LUT_LOAD_DONE)   /* a = slot, b = status                                                      */ \
     X(USB_DEBUG_ON)    /* FF80 memory read enabled (config byte 0xf7 set): a = old value           */ \
     X(UI_STATE)        /* stock UI state: a = pending (0x25f4f24), b = ui_mode (0x25f4f18)         */ \
-    X(XC_REFUSED)      /* MODS push left to stock: a = why (2 screen change pending, 3 camera MENU open, 4 not shooting mode), b = pending */ \
+    X(XC_REFUSED)      /* XMOD push left to stock: a = why (2 screen change pending, 3 camera MENU open, 4 not shooting mode), b = pending */ \
     X(FX_SKIPPED)      /* a still's effects skipped: the previous still was still encoding, a = depth */ \
     X(RECIPE_APPLY)    /* recipe applied live (camera property writes + preview refresh): a = writes */ \
     X(RECIPE_APPLY_DONE) \
@@ -60,7 +60,7 @@
     X(ALIAS_SETUP)     /* cached plane view set up (plane_alias.c): a = status (0 on), b = slot | region << 8 */ \
     X(ALIAS)           /* this shot's cached view: a = 0 on (b = slot), else why it is off */ \
     X(ALIAS_END)       /* cached lines dropped after the effects: a = KB read through the view */ \
-    X(XC_PAINT)        /* first MODS frame drawn after an open: a = OSD frames since the push */ \
+    X(XC_PAINT)        /* first XMOD frame drawn after an open: a = OSD frames since the push */ \
     X(STOCK_MENU_UP)   /* the stock menu flag (cursor +0x1ab8) first seen set after an open */ \
     X(SAVE_TASKS)      /* stock writer tasks changed: a = bit per task not suspended (wtcache1, wtcache2, filecont1, filecont2), b = their 4 states, a byte each */ \
     X(MEDIA_A)         /* card slot 1 record changed: a = hash of its 0x68 bytes, b = state word +0x48 */ \

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify every section-6 stock word and FNV-1a routine hash MODS relies on, at build time.
+"""Verify every section-6 stock word and FNV-1a routine hash XMOD relies on, at build time.
 
 Section 6 (the lazy UI stream mapped at 0x04E70000, size 0xDD4000) is zero in ffboot.bin because the camera
 loads it from internal flash at runtime. In the official update file (.DAT), section 6 is stored at file
@@ -188,7 +188,7 @@ def bl_target(pc: int, word: int) -> int | None:
 
 
 def main(argv: list[str]) -> int:
-    ap = argparse.ArgumentParser(description="Verify MODS section-6 words and FNV-1a hashes.")
+    ap = argparse.ArgumentParser(description="Verify XMOD section-6 words and FNV-1a hashes.")
     ap.add_argument("--target", default=os.environ.get("XCAPE_TARGET", "xt5-431"),
                     help="firmware target under firmware/ (default: $XCAPE_TARGET or xt5-431)")
     ap.add_argument("--decompress", default=None,

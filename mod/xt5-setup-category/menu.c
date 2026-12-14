@@ -950,7 +950,7 @@ static void settings_load(void)
     }
 }
 
-/* MODS menu Q -> "All effects off": every effect row to its Off value (0), one settings write. The LOAD
+/* XMOD menu Q -> "All effects off": every effect row to its Off value (0), one settings write. The LOAD
  * RECIPE picker row (11) and OPEN GATE (a video capture mode) are not effects and are left alone; the camera's own settings are not touched,
  * and the custom ratio in RATIO.TXT is kept for the next time Custom is picked. */
 void fm_items_all_off(void)

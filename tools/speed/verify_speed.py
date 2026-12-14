@@ -9,7 +9,7 @@
 
   verify_speed.py DEFAULT_PAIR SPEED_PAIR FINAL PLAIN FUJIMOD_ASSETS
       Also compares the packager's speed-loader startup (SPEED_PAIR) with its default-loader startup
-      (DEFAULT_PAIR, the card MODS booted with before) for the same firmware: the stock marble bytes
+      (DEFAULT_PAIR, the card XMOD booted with before) for the same firmware: the stock marble bytes
       around the loader and every field the packager binds (fujimod crates/recovery/src/xp5.rs Loader)
       must be equal; loader-internal SRAM pointers may differ only by pointing at the same symbol.
       FUJIMOD_ASSETS: fujimod's crates/recovery/assets (both loaders' .json and .bin).

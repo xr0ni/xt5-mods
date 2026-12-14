@@ -4,7 +4,7 @@
 #include <stdint.h>
 #include "osd.h"
 
-/* MODS menu (xcape.c): our own features only, opened by the front-dial push. */
+/* XMOD menu (xcape.c): our own features only, opened by the front-dial push. */
 extern volatile uint32_t fm_xcape_on;          /* menu drawn + owns the screen */
 extern volatile uint32_t fm_xc_tab, fm_xc_row; /* cursor */
 extern volatile uint32_t fm_xc_live;           /* 1 on the camera, 0 in the emulator */

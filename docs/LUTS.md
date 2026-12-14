@@ -3,7 +3,7 @@
 **Status: camera-confirmed on L JPEGs** (X-T5 4.31: the three sample looks in LUT 1-3 all applied).
 The LUT pass adds about **2.7 s** to an L JPEG (measured on the camera, see [Speed](#speed)).
 
-The **LUT** row on the MODS menu's **TONE** tab grades every JPEG through a 3D colour look-up table from the
+The **LUT** row on the XMOD menu's **TONE** tab grades every JPEG through a 3D colour look-up table from the
 SD card. It runs before the other still effects (halation, leaks, grain, tone, matte, borders, stamp), so
 they sit on the graded picture. The JPEG, its preview and its thumbnail all show the grade.
 
@@ -15,7 +15,7 @@ Any 3D `.cube` "look" LUT made for Rec.709/sRGB images works (any `LUT_3D_SIZE`,
 ### Mac app (drag and drop)
 
 `LUT Converter.app` does the conversion with no Python: insert the SD card, open the app, pick the first
-slot, and drop one or more `.cube` files on the window. For each file it asks for the name the MODS menu
+slot, and drop one or more `.cube` files on the window. For each file it asks for the name the XMOD menu
 shows (filled in from the `.cube`, tidied: "Presetpro - Kodachrome 64.jpg" becomes "Kodachrome 64"), then
 writes `FUJIMOD/LUTS/LUT<n>.BIN` on the card (several files fill consecutive slots). Without a card, "Choose Folder…" saves into
 `FUJIMOD/LUTS` under any folder. The files are byte-identical to the Python converter's.
@@ -78,10 +78,10 @@ graded. Live view does not show the LUT.
 ## Speed
 
 The LUT is a full-frame pass (40 MP at L), the kind of work
-[MODS.md](MODS.md#the-one-rule-for-new-still-effects) warns about. Reads use the fast path from
+[XMOD.md](XMOD.md#the-one-rule-for-new-still-effects) warns about. Reads use the fast path from
 `scratch.h`, like GRAIN and TONE.
 
-In a diagnostic build (`FM_DIAG=1`; release builds leave it out), each shot's time is logged to `FUJIMOD/LUTTIME.TXT` (written when any MODS menu row is changed, so it never
+In a diagnostic build (`FM_DIAG=1`; release builds leave it out), each shot's time is logged to `FUJIMOD/LUTTIME.TXT` (written when any XMOD menu row is changed, so it never
 costs shot time): total, uncached plane reads, lookups, writes, in microseconds, for the last 8 shots.
 On the camera, an L JPEG with LUT 1:
 
@@ -147,7 +147,7 @@ The method is sawdsawd's X-T5 4.31 research (x70view `research/xt5-431/film-lut`
 - At first use the camera checks that table 2, the curves and the words are the stock 4.31 bytes
   (sums), then keeps a copy for OFF. On any other firmware it changes nothing. The copy and the loaded
   file (2 × 46,912 bytes) come from the firmware heap, not the mod region.
-- About 22 s after power-on the camera reloads the selector words. The MODS input poll (about 10 a
+- About 22 s after power-on the camera reloads the selector words. The XMOD input poll (about 10 a
   second) writes them back.
 
 File (`FILM<n>.BIN`, 46,912 bytes): `"XFLM"`, version 1, a 32-bit word sum, the table size, the three

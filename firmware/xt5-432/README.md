@@ -6,7 +6,7 @@ Build with `XCAPE_TARGET=xt5-432 bash tools/build.sh STOCK_DIR OUT`, where STOCK
 
 What changed from 4.31:
 
-- Sections 0, 1 and 2 (boot, kernel) are byte-identical. All the BSS and RAM words MODS uses, its caves
+- Sections 0, 1 and 2 (boot, kernel) are byte-identical. All the BSS and RAM words XMOD uses, its caves
   (loader 0x15ed2b0, menu tables 0x199d100, card BSS 0x199e000, arena 0x1b76000, core 0x1b98000) and the
   data tables it checks (LUT FILM table and curves, NR keys, icons, fonts) are unchanged.
 - Code in section 4 shifts by small local amounts (+0x8 to +0x198). 99 of the 407 ledger symbols moved;

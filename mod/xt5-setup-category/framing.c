@@ -407,7 +407,7 @@ void fm_osd_draw(const struct fm_osd *osd)
         fm_credits_draw(osd);                    /* BLACK surround: the wordmark goes dark with it */
 #else
     if (*(const volatile uint8_t *)(uintptr_t)FM_MOVIE_FLAG_ADDR != 1)
-        fm_credits_draw(osd);            /* the MODS badge: not in MOVIE, where it covered the camera's own text */
+        fm_credits_draw(osd);            /* the XMOD badge: not in MOVIE, where it covered the camera's own text */
     unsigned type = fm_item_value(FM_ITEM_FRAMING);
     unsigned aspect = fm_item_value(FM_ITEM_ASPECT), view = fm_item_value(FM_ITEM_SURROUND);
     if (aspect >= FM_ASPECT_VALUES)

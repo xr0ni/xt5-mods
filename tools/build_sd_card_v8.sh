@@ -19,4 +19,6 @@ LOOKUP=$("$PY" -I -c "import json,sys; print([o['address'] for o in json.load(op
 TARGET="${XCAPE_TARGET:-xt5-431}" MOD_LOOKUP=$LOOKUP bash "$REPO/loader/build_loader.sh"
 "$PY" -I -X utf8 "$REPO/builder/build_card_v8.py" "$STOCK" "$CORE" "$MODS" "$REPO/loader/loader.bin" "$OUT"
 "$PY" -I -X utf8 "$REPO/builder/build_xcape.py" "$MODS" "$OUT/FUJIMOD/XCAPE.BIN" "${XCAPE_TARGET:-xt5-431}"
+if [ -z "${XMOD_NO_EMU:-}" ]; then
 EMU_STOCK_FFBOOT="$STOCK/ffboot.bin" "${UNICORN_PYTHON:-$PY}" -X utf8 "$REPO/builder/emu_mod_menu.py" "$OUT" "$MODS" "$CORE"
+else echo "emulator check skipped (XMOD_NO_EMU)"; fi

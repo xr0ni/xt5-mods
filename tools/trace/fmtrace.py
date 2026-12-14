@@ -1,4 +1,4 @@
-"""Decode the MODS hang trace (mod/xt5-setup-category/trace.h, symbol fm_trace_log).
+"""Decode the XMOD hang trace (mod/xt5-setup-category/trace.h, symbol fm_trace_log).
 
 Used by read_trace.py (camera, over USB) and by the emulator checks (builder/emu_mod_menu.py). Event names
 are parsed from trace.h's FM_TRACE_EVENTS list, so the C side stays the one source of truth.
@@ -54,7 +54,7 @@ def parse(blob, names=None):
     names = names or event_names()
     h = dict(zip(HEADER_FIELDS, HEADER.unpack_from(blob, 0)))
     if h['magic'] != MAGIC:
-        raise ValueError(f'not a MODS trace (magic {h["magic"]!r})')
+        raise ValueError(f'not a XMOD trace (magic {h["magic"]!r})')
     if h['version'] != VERSION or h['entry_size'] != ENTRY.size:
         raise ValueError(f'trace version {h["version"]}/{h["entry_size"]}, this decoder reads {VERSION}/{ENTRY.size}')
     rows = []
@@ -147,7 +147,7 @@ def report(h, rows, out=print):
 
     def ago(t):
         return 'never' if not t else f'{(now - t) / hz:8.3f} s ago'
-    out(f'MODS trace v{h["version"]}: {h["next"]} events logged, {len(rows)} kept (ring of {h["entries"]}), '
+    out(f'XMOD trace v{h["version"]}: {h["next"]} events logged, {len(rows)} kept (ring of {h["entries"]}), '
         f'timer {hz / 1e6:.2f} MHz')
     out(f'  last activity   {ago(now)}   (time reference)')
     out(f'  last OSD frame  {ago(h["osd_last"])}   frames {h["osd_frames"]}')
