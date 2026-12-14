@@ -7,6 +7,7 @@ cd "$(dirname "$0")"
 TARGET="${TARGET:-xt5-431}"
 case "$TARGET" in
   xt5-431) TEXT=0x15ed2b0; STOCK_LOOKUP_BODY=0x12e4b8c; LIMIT=788 ;;
+  xt5-432) TEXT=0x15ed2b0; STOCK_LOOKUP_BODY=0x12e4b8c; LIMIT=788 ;;   # cave and lookup unchanged from 4.31
   *) echo "unknown TARGET $TARGET"; exit 1 ;;
 esac
 rm -f loader.o loader.elf loader.bin loader.dis loader.sym target.inc

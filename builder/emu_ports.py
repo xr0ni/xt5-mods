@@ -7,6 +7,8 @@ import sys
 
 from unicorn import UcError
 
+from emu_target import fw
+
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tools', 'trace'))
 import fmtrace
 
@@ -178,8 +180,8 @@ def ports_check(uc, call, sym, items, apply):
     shot, info, hdesc, header = 0x61600000, 0x61A00000, 0x61A00100, 0x62000000
     for b, size in ((header, 0x20000), (info, 0x1000), (0x2D1B000, 0x1000)):
         mapped(b, size)
-    uc.mem_write(0x2D1BC80, struct.pack('<II', 0x52800EE0, RET))
-    uc.ctl_remove_cache(0x2D1BC80, 0x2D1BC88)
+    uc.mem_write(fw(0x2D1BC80), struct.pack('<II', 0x52800EE0, RET))
+    uc.ctl_remove_cache(fw(0x2D1BC80), fw(0x2D1BC80) + 8)
     pitch, base = 15744, 0x40000000
     uc.mem_write(shot + 0x39B8, struct.pack('<I', 0))
     main_desc = [0, 0, base, 0, 0, 0, pitch * 5152 + 1024, 0, pitch, 7728 * 2, 5152, 0x3100402]
@@ -325,8 +327,8 @@ def ports_pixels_check(uc, call, sym, items, apply):
         except UcError:
             pass
         uc.mem_write(sym['fm_smp_emu_rows'][0], struct.pack('<Q', 0x73000000))
-    uc.mem_write(0x2D1D914, struct.pack('<II', 0x52800CC0, RET))
-    uc.ctl_remove_cache(0x2D1D914, 0x2D1D91C)
+    uc.mem_write(fw(0x2D1D914), struct.pack('<II', 0x52800CC0, RET))
+    uc.ctl_remove_cache(fw(0x2D1D914), fw(0x2D1D914) + 8)
 
     # ---- TONE on a small (non-stock) plane: the picture plane is the whole plane -----------------------
     w, h, pitch = 512, 96, 1024

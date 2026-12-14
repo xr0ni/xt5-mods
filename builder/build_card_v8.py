@@ -248,7 +248,7 @@ def main():
     manifest = json.load(open(os.path.join(mod_dir, 'manifest.json')))
     patches = json.load(open(os.path.join(mod_dir, 'ram-patches.json')))
     sym = symbols(os.path.join(mod_dir, 'mods.sym.txt'))
-    assert manifest['target'] == 'xt5-431' and manifest['mode'] == 'card'
+    assert manifest['target'] in ('xt5-431', 'xt5-432') and manifest['mode'] == 'card'
     (payload,) = patches['payloads']
     region = bytearray(open(os.path.join(mod_dir, payload['file']), 'rb').read())
     assert hashlib.sha256(region).hexdigest() == payload['sha256']

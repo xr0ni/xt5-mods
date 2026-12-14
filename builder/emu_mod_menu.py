@@ -26,6 +26,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build_mod_menu_v7 as v7
 import build_card_v8 as v8
 import emu_ports
+from emu_target import fw
 
 APP = (0x1100000, 0x1C40000)
 SLOT_RAM, CURSOR = 0xBC3000, 0x23AA718
@@ -113,8 +114,8 @@ def main():
             uc.mem_map(page, 0x1000)
         except UcError:
             pass
-    uc.mem_write(0x2EBDAD0, struct.pack('<I', 0xD65F03C0))                 # row_to_readout: ret
-    uc.mem_write(0x2EC06DC, struct.pack('<4I',                            # readout_aspect(w0, x1):
+    uc.mem_write(fw(0x2EBDAD0), struct.pack('<I', 0xD65F03C0))                 # row_to_readout: ret
+    uc.mem_write(fw(0x2EC06DC), struct.pack('<4I',                            # readout_aspect(w0, x1):
                                         0x52800042,                        #   mov w2, #2
                                         0x79000022,                        #   strh w2, [x1]
                                         0x52800062,                        #   mov w2, #3
@@ -173,7 +174,7 @@ def main():
             # a lean card blanks section 1 (the camera reloads it from flash): read the stock firmware
             src = open(os.environ['EMU_STOCK_FFBOOT'], 'rb').read() if os.environ.get('EMU_STOCK_FFBOOT') else ff
             uc.mem_write(pg, src[pg:pg + n])
-        for stub in (0x14C9A18, 0x14C9780):          # FM_MAPPER_ADDR (ok), FM_DCACHE_CLEAN_ADDR
+        for stub in (fw(0x14C9A18), fw(0x14C9780)):          # FM_MAPPER_ADDR (ok), FM_DCACHE_CLEAN_ADDR
             uc.mem_write(stub, struct.pack('<2I', 0x52800000, RET))   # mov w0,#0; ret
         uc.mem_write(0x5B890, struct.pack('<I', RET))                 # FM_ICACHE_SYNC_ADDR
         uc.mem_write(0x4EBB834, struct.pack('<I', 0xA9BF7BFD))        # his 4.31 words: the setup check
@@ -275,7 +276,7 @@ def main():
             except UcError:
                 pass
             uc.mem_write(a, struct.pack('<I', stock))
-        for _at, _w in ((0x015778A0, 0xAA0003E3), (0x02EBDAD0, 0x90002622), (0x02EC06DC, 0x7100241F)):
+        for _at, _w in ((fw(0x015778A0), 0xAA0003E3), (fw(0x02EBDAD0), 0x90002622), (fw(0x02EC06DC), 0x7100241F)):
             try:
                 uc.mem_map(_at & ~0xFFF, 0x1000)     # the rect hook's helpers, checked before it writes
             except UcError:
@@ -291,8 +292,8 @@ def main():
         assert struct.unpack('<I', uc.mem_read(sym['fm_og6k_on'][0], 4))[0] == 1, '6K flag mirrors open gate'
         # the 6.2K live-view set: the 16:9 override becomes tst/b.ne and the 6.2K standby pairs 157-160
         # move onto the record rows 207-210.
-        assert struct.unpack('<I', uc.mem_read(0x02EC06E8, 4))[0] == 0x721E781F, 'override: tst'
-        assert struct.unpack('<I', uc.mem_read(0x02EC06EC, 4))[0] == 0x540000A1, 'override: b.ne'
+        assert struct.unpack('<I', uc.mem_read(fw(0x02EC06E8), 4))[0] == 0x721E781F, 'override: tst'
+        assert struct.unpack('<I', uc.mem_read(fw(0x02EC06EC), 4))[0] == 0x540000A1, 'override: b.ne'
         for _i, _row in enumerate((207, 208, 209, 210)):
             for _slot in (0, 1):
                 _at = 0x033936E8 + _i * 8 + _slot * 4
@@ -381,8 +382,8 @@ def main():
                 uc.mem_map(pg, n)
             except UcError:
                 pass
-        PICK = 0x015778A0
-        uc.mem_write(0x02EBDAD0, struct.pack('<I', RET))                # row_to_readout: ret
+        PICK = fw(0x015778A0)
+        uc.mem_write(fw(0x02EBDAD0), struct.pack('<I', RET))                # row_to_readout: ret
 
         def poke(addr, *words):                                         # code write + invalidate the TB
             uc.mem_write(addr, struct.pack('<%dI' % len(words), *words))
@@ -392,7 +393,7 @@ def main():
                 uc.ctl_remove_cache(addr, addr + 4 * len(words))
 
         def aspect_fn(w0, w2):                                          # readout_aspect -> (w0, w2)
-            poke(0x02EC06DC, w0, w2, 0xB9000022, RET)
+            poke(fw(0x02EC06DC), w0, w2, 0xB9000022, RET)
 
         def pick(col):                                                  # the stock picker's answer
             poke(PICK, 0x52800000 | (col << 5), RET)
@@ -647,7 +648,7 @@ def reload_check(uc, call, sym, patches, core_lookup):
         'every hook but the OSD and OPEN GATE rect ones is in section 5'
     assert struct.unpack('<Q', uc.mem_read(sym['fm_core_rehook'][0], 8))[0], 'core wrote the rehook slot'
     target, row = sym['fm_osd_install'][0], 0x61100000
-    uc.mem_write(0x1478DC8, struct.pack('<II', 0x52800540, RET))     # osd_install_plane stub
+    uc.mem_write(fw(0x1478DC8), struct.pack('<II', 0x52800540, RET))     # osd_install_plane stub
     uc.mem_write(row, struct.pack('<HH', 0, 0))                      # no plane to draw
     uc.mem_write(CURSOR + 0x1AB8, struct.pack('<I', 0))              # MENU closed: the old path never ran here
 
@@ -725,7 +726,7 @@ def halation_check(uc, call, sym, items):
     row = names.index('HALATION')
     for name in ('LIGHT LEAKS', 'DATE STAMP', 'FILM BORDERS', 'HALATION'):
         call(APPLY, 0xE02 + names.index(name), 0)
-    uc.mem_write(0x2D1D914, struct.pack('<II', 0x52800CC0, RET))      # still_plane_resize: w0 = 0x66
+    uc.mem_write(fw(0x2D1D914), struct.pack('<II', 0x52800CC0, RET))      # still_plane_resize: w0 = 0x66
     plane, pitch, width_b, height = 0x60000000, 2048, 1024, 640       # 512 x 640
     width = width_b // 2
     args = 0x61400000
@@ -795,7 +796,7 @@ def borders_check(uc, call, sym, items):
     row = names.index('FILM BORDERS')
     for name in ('LIGHT LEAKS', 'DATE STAMP', 'HALATION'):
         call(APPLY, 0xE02 + names.index(name), 0)
-    uc.mem_write(0x2D1D914, struct.pack('<II', 0x52800CC0, RET))      # still_plane_resize: w0 = 0x66
+    uc.mem_write(fw(0x2D1D914), struct.pack('<II', 0x52800CC0, RET))      # still_plane_resize: w0 = 0x66
     plane, pitch, width_b, height = 0x60000000, 4096, 3000, 1000      # 1500 x 1000 (3:2)
     args = 0x61400000
     uc.mem_write(args + 0x400, struct.pack('<12I', 0, 0, plane, 0, 0, 0, pitch * height, 0, pitch, width_b, height, 0x3100402))
@@ -844,7 +845,7 @@ def stamp_check(uc, call, sym, items):
     names = [name for name, _, _ in items]
     leaks, stamp = names.index('LIGHT LEAKS'), names.index('DATE STAMP')
 
-    uc.mem_write(0x2D1D914, struct.pack('<II', 0x52800CC0, RET))      # still_plane_resize: w0 = 0x66
+    uc.mem_write(fw(0x2D1D914), struct.pack('<II', 0x52800CC0, RET))      # still_plane_resize: w0 = 0x66
     plane, pitch, width_b, height = 0x60000000, 4096, 4000, 600
     args = 0x61400000
     uc.mem_write(args + 0x300, struct.pack('<12I', 0, 0, plane, 0, 0, 0, pitch * height, 0, pitch, width_b, height, 0x3100402))
@@ -907,7 +908,7 @@ def hang_check(uc, call, sym):
         struct.pack_into('<Q', tcb, 64, name); struct.pack_into('<II', tcb, 72, 6, 3)
         struct.pack_into('<Q', tcb, 240, threads[(i + 1) % 3])
         uc.mem_write(t, bytes(tcb)); uc.mem_write(name, names[i].encode() + b'\0')
-        uc.mem_write(sp, struct.pack('<QQ', 0x2C78FD4, 0x14C71DC) + bytes([i]) * 0x7F0)
+        uc.mem_write(sp, struct.pack('<QQ', fw(0x2C78FD4), fw(0x14C71DC)) + bytes([i]) * 0x7F0)
     uc.mem_write(0x5F338, struct.pack('<Q', threads[0])); uc.mem_write(0x5F348, struct.pack('<I', 3))
     uc.mem_write(0x630B0, struct.pack('<Q', base + 0xA000) + bytes(0x1F8))
     uc.mem_write(base + 0xA000, bytes(0x28) + struct.pack('<Q', threads[0] + 0x1D8) + bytes(8))
@@ -942,7 +943,7 @@ def hang_check(uc, call, sym):
     assert 'previous 4' in text and 'target 6' in text and 'commit flag 0x378046c = 1' in text, text[:600]
     assert 'last ui message 0x804d' in text, text[:600]
     assert 'ui machine 0: state 3, last event 75; defer-mode byte 1; last 0xa005 post status 0xffffffce' in text, text[:900]
-    assert '== ui (sp' in text and '0x2c78fd4' in text, text
+    assert '== ui (sp' in text and hex(fw(0x2C78FD4)) in text, text
 
     # Trigger: BACK x5. Opens are stubbed to fail, so the dump stops at the open (result 2). The path is
     # read at our fm_fs_open wrapper's entry (at the stock stub, x0 already holds its result).
@@ -1022,7 +1023,7 @@ def nr_check(uc, call, sym, items):
     8/4/0 for -5/-6/-7, so the reduction applies at any stock HIGH ISO NR setting; keys outside that
     range (0x962A other row, 0xC4B8 group 2) and OFF return cfg_read's value (stubbed: 16)."""
     item = [name for name, _, _ in items].index('HIGH ISO NR BELOW -4')
-    uc.mem_write(0x149519C, struct.pack('<II', 0x52800200, RET))     # cfg_read stub: w0 = 16
+    uc.mem_write(fw(0x149519C), struct.pack('<II', 0x52800200, RET))     # cfg_read stub: w0 = 16
     hook = sym['fm_nr_cfg_read'][0]
     got = {}
     for level in range(4):
@@ -1421,7 +1422,7 @@ def xpan_check(uc, call, sym, items):
         mapped(base, size)
     args = 0x61400000                                            # still_probe_check maps it (component, index)
     W = lambda h: bytes.fromhex(h)
-    encode = 0x2D14A38
+    encode = fw(0x2D14A38)
     head = [W('fd7bbfa9'), W('092aacd2'), W('220100f9'), W('412440b9'), W('217c0153'), W('422840b9'), W('20008052'),
             W('23008052'), W('04008052'), W('05008052'), W('e60309aa'), W('e70309aa'), W('ff4300d1'), W('e90300f9')]
     site = encode + 4 * len(head)
@@ -1578,7 +1579,7 @@ def xpan_effects_check(uc, call, sym, items, setting, code):
         pass
     desc = 0x61A00800
     uc.mem_write(desc, struct.pack('<12I', 0, 0, plane, 0, 0, 0, pitch * height + 4096, 0, pitch, width * 2, height, 0x3100402))
-    code(0x2D1D914, struct.pack('<II', 0x52800CC0, RET))                 # still_plane_resize: w0 = 0x66
+    code(fw(0x2D1D914), struct.pack('<II', 0x52800CC0, RET))                 # still_plane_resize: w0 = 0x66
     names = [name for name, _, _ in items]
     fill = b'\x55' * pitch
 
@@ -1636,7 +1637,7 @@ def xpan_exif_check(uc, call, sym, setting, shot, descs, base, pitch, code, u32,
             uc.mem_map(b, size)
         except UcError:
             pass
-    code(0x2D1BC80, struct.pack('<II', 0x52800EE0, RET))           # mov w0, #0x77; ret
+    code(fw(0x2D1BC80), struct.pack('<II', 0x52800EE0, RET))           # mov w0, #0x77; ret
     head = sym['fm_xpan_head'][0]
     words = [0, 0, header, 0, 0, 0, 0x20000, 0, 0, 0, 0, 0]
     uc.mem_write(hdesc, struct.pack('<12I', *words))
@@ -1695,7 +1696,7 @@ def xpan_exif_check(uc, call, sym, setting, shot, descs, base, pitch, code, u32,
     call(APPLY, setting, 0)
     assert run(blob) == blob and patched() == n                                 # ASPECT RATIO OFF
     call(APPLY, setting, XPAN)
-    code(0x2D1BC80, struct.pack('<II', 0xD503201F, RET))
+    code(fw(0x2D1BC80), struct.pack('<II', 0xD503201F, RET))
     print('xpan exif ok: 65:24 PixelYDimension -> 2856/2024/1432 for L/M/S (LE LONG, BE SHORT, with/without SOI), '
           '7:6 PixelX and PixelY, only those bytes; image 1, 16:9, other sizes, no Exif, bad TIFF and OFF untouched')
 
@@ -1708,8 +1709,8 @@ def still_probe_check(uc, call, sym, items):
             uc.mem_map(page, 0x1000)
         except UcError:
             pass                                                     # already mapped
-    uc.mem_write(0x2D14A38, struct.pack('<II', 0x52800AA0, RET))      # still_jpeg_encode_start: w0 = 0x55
-    uc.mem_write(0x2D1D914, struct.pack('<II', 0x52800CC0, RET))      # still_plane_resize: w0 = 0x66
+    uc.mem_write(fw(0x2D14A38), struct.pack('<II', 0x52800AA0, RET))      # still_jpeg_encode_start: w0 = 0x55
+    uc.mem_write(fw(0x2D1D914), struct.pack('<II', 0x52800CC0, RET))      # still_plane_resize: w0 = 0x66
     args = 0x61400000
     uc.mem_map(args, 0x1000)
     uc.mem_write(args, struct.pack('<II', 0, 0))                      # component 0, index 0 (primary)
@@ -1890,8 +1891,8 @@ def core_load_check(uc, call, card, mod_dir, core_dir, patches, cursor):
     except UcError:
         pass
     uc.mem_write(0x25F4F18, struct.pack('<I', 3))     # REC, so rec_mode()/boot_diag see live view
-    uc.mem_write(0x14C9A18, struct.pack('<II', RET_OK, RET))         # mapper -> 0
-    uc.mem_write(0x14C9780, struct.pack('<I', RET))                  # D-cache clean (whole)
+    uc.mem_write(fw(0x14C9A18), struct.pack('<II', RET_OK, RET))         # mapper -> 0
+    uc.mem_write(fw(0x14C9780), struct.pack('<I', RET))                  # D-cache clean (whole)
     try:
         uc.mem_map(0x5B000, 0x1000)
     except UcError:
@@ -1964,8 +1965,8 @@ def loader_check(uc, call, patches):
     lookup with MENU open, reinstalls words the camera restored to stock, and runs the mod with MENU
     closed; mapper and cache maintenance are stubbed (mapper returns 0)."""
     entry, loaded = 0x15ED2B0, None
-    uc.mem_write(0x14C9A18, struct.pack('<II', RET_OK, RET))         # mapper -> 0
-    uc.mem_write(0x14C97AC, struct.pack('<I', RET))                  # D-cache clean
+    uc.mem_write(fw(0x14C9A18), struct.pack('<II', RET_OK, RET))         # mapper -> 0
+    uc.mem_write(fw(0x14C97AC), struct.pack('<I', RET))                  # D-cache clean
     uc.mem_map(0x5B000, 0x1000)
     uc.mem_write(0x5B890, struct.pack('<I', RET))                    # I-cache invalidate
     words = [w for w in patches['words'] if w['address'] != v7.LOOKUP_ENTRY]
@@ -2026,8 +2027,8 @@ def osd_check(uc, call, sym, items):
         pass
     uc.mem_write(ui_mode, struct.pack('<4I', 3, 4, 0, 0))
     uc.mem_write(row, struct.pack('<HH', width, height))
-    uc.mem_write(0x1478DC8, struct.pack('<II', 0x52800540, RET))     # osd_install_plane stub: mov w0, #42
-    site = 0x147912C
+    uc.mem_write(fw(0x1478DC8), struct.pack('<II', 0x52800540, RET))     # osd_install_plane stub: mov w0, #42
+    site = fw(0x147912C)
     word = struct.unpack('<I', uc.mem_read(site, 4))[0]
     target = site + (((word & 0x3FFFFFF) ^ 0x2000000) - 0x2000000) * 4
     assert word >> 26 == 0x25 and target == sym['fm_osd_install'][0], 'hook word not written'

@@ -17,7 +17,7 @@ import struct
 import sys
 
 BASE, SIZE, MAX_WORDS = 0x400000, 0xBC000, 64
-LOOKUP_ENTRIES = {'xt5-431': 0x12E4B88, 'xe5-112': 0x13F2ABC}   # menu_registry_lookup (the core owns it)
+LOOKUP_ENTRIES = {'xt5-431': 0x12E4B88, 'xt5-432': 0x12E4B88, 'xe5-112': 0x13F2ABC}   # menu_registry_lookup (the core owns it)
 
 
 def main():

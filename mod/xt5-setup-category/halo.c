@@ -23,6 +23,7 @@
  * again; it reads the plane through the cached view and composites its tile rows on all four cores. */
 #include <stdbool.h>
 #include <stdint.h>
+#include "fm_target.h"
 #include "x70_halation.h"
 #include "x70_halation_setting.h"
 #include "leaks.h"
@@ -75,7 +76,7 @@ static void set_workspace(void)
 /* Input task (xcape.c), ~10 times a second: the first time HALATION is on, take the block. One attempt per
  * power-on; malloc's entry words and the block's attributes are checked first, as in smp_pool.c. */
 typedef void *(*malloc_fn)(uint64_t);
-#define MALLOC ((malloc_fn)0x15e1c58ul)
+#define MALLOC ((malloc_fn)(uintptr_t)FM_MALLOC_ADDR)
 static uint64_t at_par(uintptr_t va)
 {
     uint64_t par;
@@ -88,8 +89,8 @@ void fm_halo_reserve(void)
     if (fm_halo_mem || tried || !fm_item_value(FM_ITEM_HALO))
         return;
     tried = 1;
-    const volatile uint32_t *entry = (const volatile uint32_t *)(uintptr_t)0x15e1c58u;
-    if ((at_par(0x15e1c58u) & 1) || entry[0] != 0xb0003282u || entry[1] != 0xaa0003e1u)
+    const volatile uint32_t *entry = (const volatile uint32_t *)(uintptr_t)FM_MALLOC_ADDR;
+    if ((at_par(FM_MALLOC_ADDR) & 1) || entry[0] != FM_MALLOC_WORD0 || entry[1] != FM_MALLOC_WORD1)
         return;
     uint8_t *block = MALLOC(sizeof(union halo_block) + 64);
     if (!block)

@@ -19,6 +19,7 @@
  * from xcape.c's input gate, ~10 times a second). */
 #include <stdbool.h>
 #include <stdint.h>
+#include "fm_target.h"
 #include "leaks.h"
 #include "scratch.h"
 #include "trace.h"
@@ -31,9 +32,9 @@ extern volatile uint32_t fm_xc_live;          /* xcape.c: 0 in the emulator (no 
 typedef int (*mapper_fn)(uintptr_t address, uint64_t size, unsigned flags);
 typedef void (*pack_fn)(const void *src, void *dst);
 typedef void *(*malloc_fn)(uint64_t bytes);
-#define MAPPER ((mapper_fn)0x014c9a18ul)
+#define MAPPER ((mapper_fn)(uintptr_t)FM_MAPPER_ADDR)
 #define PACK ((pack_fn)0x0137ab88ul)          /* (18^3 source table, hardware buffer) */
-#define MALLOC ((malloc_fn)0x015e1c58ul)
+#define MALLOC ((malloc_fn)(uintptr_t)FM_MALLOC_ADDR)
 #define TABLE2 0x01bf1b20ul                   /* 0x1bdaea0 + 2 * 0xb640 */
 #define TABLE_COUNT 0x01c087a0ul              /* 4 on 4.31 */
 #define CURVES (0x01bc8ce8ul + 76u * 27u)     /* tone records 27, 28, 29 */

@@ -1,43 +1,39 @@
 #!/usr/bin/env python3
-"""Verify the OPEN GATE word table in og_words.c against the firmware, without a camera.
+"""Verify the OPEN GATE word table in firmware/<target>/og_target.h against the firmware, without a camera.
 
 The table is a port of x70view/FujiMod's open_gate facts. If a single stock word is wrong the patch would
 write into the wrong place, so this re-derives every entry from the image rather than trusting the port.
 
 Checks:
-  1. every stock word in og_words.c matches xt5-431.elf at its address;
+  1. every stock word in og4k[] matches the target's firmware image at its address;
   2. the patched words differ from stock (a no-op entry would be a mistake);
   3. the display-rect hook site holds the BL we claim, and it targets the stock lookup;
   4. the live-view helper words the hook calls are the ones we expect.
 
-    python tools/test_og_words.py path/to/ffboot.bin      (the stock 4.31 ffboot.bin, the build's STOCK_DIR)
+    python tools/test_og_words.py [--target xt5-431|xt5-432] path/to/ffboot.bin
     python tools/test_og_words.py path/to/xt5-431.elf
 
-A file that is not an ELF is read as the flat RAM image: the plain ffboot.bin, whose byte offset is the
-address.
+Target defaults to $XCAPE_TARGET, or xt5-431. A file that is not an ELF is read as the flat RAM image: the
+plain ffboot.bin, whose byte offset is the address.
 """
+import argparse
+import os
 import re
 import struct
 import sys
 from pathlib import Path
 
 ELF_DEFAULT = r"Y:\.tools\firmware\xt5-431\xt5-431.elf"
-SRC = Path(__file__).resolve().parent.parent / "mod" / "xt5-setup-category" / "og_words.c"
-
-RECT_SITE = 0x01534674
-RECT_STOCK = 0x94010C8B
-RECT_TARGET = 0x015778A0
-
-fail = 0
+REPO = Path(__file__).resolve().parent.parent
 
 
 def movz(rd, imm):
     return 0x52800000 | (imm << 5) | rd
 
 
-def parse_words(text):
-    """Every {0xADDR, stock, patched} entry in the og4k table, MOVZ_W resolved."""
-    body = text[text.index("static const struct og_word og4k[]"):]
+def parse_table(text, decl):
+    """Every {0xADDR, stock, patched} entry in a struct og_word table, MOVZ_W resolved."""
+    body = text[text.index(decl):]
     body = body[:body.index("};")]
     out = []
     tok = r"(?:MOVZ_W\(\s*\d+\s*,\s*\d+\s*\)|0x[0-9a-fA-F]+u?)"
@@ -54,10 +50,33 @@ def parse_words(text):
     return out
 
 
+def parse_define(text, name):
+    m = re.search(rf"#define\s+{re.escape(name)}\s+(0x[0-9a-fA-F]+)u?", text)
+    if not m:
+        raise SystemExit(f"missing #define {name}")
+    return int(m.group(1), 16)
+
+
 def main(argv):
-    global fail
-    elf_path = argv[1] if len(argv) > 1 else ELF_DEFAULT
-    f = open(elf_path, "rb")
+    ap = argparse.ArgumentParser(description="Verify OPEN GATE words against a firmware image.")
+    ap.add_argument("--target", default=os.environ.get("XCAPE_TARGET", "xt5-431"),
+                    help="firmware target under firmware/ (default: $XCAPE_TARGET or xt5-431)")
+    ap.add_argument("image", nargs="?", default=ELF_DEFAULT,
+                    help="plain ffboot.bin / RAM image, or ELF")
+    args = ap.parse_args(argv[1:])
+
+    src = REPO / "firmware" / args.target / "og_target.h"
+    if not src.is_file():
+        raise SystemExit(f"unknown target {args.target!r}: {src} not found")
+    text = src.read_text(encoding="utf-8")
+
+    rect_site = parse_define(text, "OG_RECT_SITE")
+    rect_stock = parse_define(text, "OG_RECT_STOCK")
+    rect_target = parse_define(text, "OG_RECT_ORIG")
+    lv_helpers = [(a, s) for a, s, _ in parse_table(text, "static const struct og_word og_lv_stock[]")]
+
+    fail = 0
+    f = open(args.image, "rb")
     if f.read(4) == b"\x7fELF":
         from elftools.elf.elffile import ELFFile
         f.seek(0)
@@ -74,8 +93,8 @@ def main(argv):
                 return f.read(n)
         return None
 
-    words = parse_words(SRC.read_text(encoding="utf-8"))
-    print(f"parsed {len(words)} words from og_words.c")
+    words = parse_table(text, "static const struct og_word og4k[]")
+    print(f"parsed {len(words)} words from firmware/{args.target}/og_target.h")
     if len(words) != 51:
         print(f"  FAIL: expected 50 base (6.2K live-view set + both 4K HQ fps halves) + 1 6.2K cell, got {len(words)}")
         fail += 1
@@ -96,28 +115,33 @@ def main(argv):
     print(f"1) stock words: {'OK' if not fail else 'FAILED'}")
 
     # 3) the display-rect hook site
-    got = struct.unpack("<I", rd(RECT_SITE, 4))[0]
-    ok = got == RECT_STOCK
+    got = struct.unpack("<I", rd(rect_site, 4))[0]
+    ok = got == rect_stock
     if ok:
         off = got & 0x3FFFFFF
         if off & 0x2000000:
             off -= 0x4000000
-        target = RECT_SITE + off * 4
-        ok = target == RECT_TARGET
-        print(f"2) rect hook site 0x{RECT_SITE:08X} = 0x{got:08X} -> bl 0x{target:08X} "
+        target = rect_site + off * 4
+        ok = target == rect_target
+        print(f"2) rect hook site 0x{rect_site:08X} = 0x{got:08X} -> bl 0x{target:08X} "
               f"{'OK' if ok else 'FAIL: wrong target'}")
     else:
-        print(f"2) rect hook site 0x{RECT_SITE:08X} = 0x{got:08X}, expected 0x{RECT_STOCK:08X} FAIL")
+        print(f"2) rect hook site 0x{rect_site:08X} = 0x{got:08X}, expected 0x{rect_stock:08X} FAIL")
     if not ok:
         fail += 1
 
     # 4) live-view helper words
-    for addr, want in ((0x015778A0, 0xAA0003E3), (0x02EBDAD0, 0x90002622), (0x02EC06DC, 0x7100241F)):
+    lv_fail = 0
+    if len(lv_helpers) != 3:
+        print(f"  FAIL lv helpers: expected 3, got {len(lv_helpers)}")
+        lv_fail += 1
+    for addr, want in lv_helpers:
         got = struct.unpack("<I", rd(addr, 4))[0]
         if got != want:
             print(f"  FAIL lv helper 0x{addr:08X}: 0x{got:08X}, expected 0x{want:08X}")
-            fail += 1
-    print(f"3) live-view helpers: {'OK' if not fail else 'FAILED'}")
+            lv_fail += 1
+    fail += lv_fail
+    print(f"3) live-view helpers: {'OK' if not lv_fail else 'FAILED'}")
 
     print()
     print("RESULT:", "ALL PASS" if not fail else f"{fail} FAILURES")

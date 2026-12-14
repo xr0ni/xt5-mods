@@ -64,12 +64,12 @@ typedef void *(*malloc_fn)(uint64_t);
 #define SEM_CREATE ((sem_create_fn)0x43a28ul)
 #define SEM_GET ((sem_get_fn)0x43bd0ul)
 #define SEM_PUT ((sem_put_fn)0x43eb8ul)
-#define MALLOC ((malloc_fn)0x15e1c58ul)
+#define MALLOC ((malloc_fn)(uintptr_t)FM_MALLOC_ADDR)
 
 static const struct { uintptr_t at; uint32_t first, second; } entries[] = {
     {0x442a0, 0xa9ba7bfd, 0x910003fd}, {0x454b4, 0xa9bd7bfd, 0x910003fd}, {0x450dc, 0xa9bd7bfd, 0x910003fd},
     {0x43a28, 0xa9bd7bfd, 0x910003fd}, {0x43bd0, 0xa9bd7bfd, 0x910003fd}, {0x43eb8, 0xa9bd7bfd, 0x910003fd},
-    {0x15e1c58, 0xb0003282, 0xaa0003e1},
+    {FM_MALLOC_ADDR, FM_MALLOC_WORD0, FM_MALLOC_WORD1},
 };
 
 static uint8_t tcb[WORKERS][0x160] __attribute__((aligned(64)));

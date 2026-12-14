@@ -18,6 +18,10 @@
 /* Stock helpers called by address: mapper(address, size, flags), whole D-cache clean, I-cache sync. */
 #define FM_MAPPER_ADDR         0x014c9a18u
 #define FM_DCACHE_CLEAN_ADDR   0x014c9780u
+/* The firmware heap's malloc (newlib) and its first two words, checked before it is called. */
+#define FM_MALLOC_ADDR         0x015e1c58u
+#define FM_MALLOC_WORD0        0xb0003282u
+#define FM_MALLOC_WORD1        0xaa0003e1u
 #define FM_ICACHE_SYNC_ADDR    0x0005b890u
 /* GUI repaint (osd.c fm_osd_repaint): flush + its state words; 0 disables the repaint path. */
 #define FM_GUI_PAUSED_ADDR     0x025b0e3cu

@@ -7,13 +7,17 @@
 # usage: tools/build.sh [STOCK_DIR] [OUT_DIR]
 #   STOCK_DIR  folder with the stock ffboot.bin + marble_init.bin  (default: ../xt5-sd-mod-pipeline)
 #   OUT_DIR    where the card image is written                     (default: build/sd-card)
+# XCAPE_TARGET picks the camera firmware (firmware/<target>): xt5-431 (default) or xt5-432. STOCK_DIR must hold
+# that firmware's stock files: every stock symbol is checked against them by hash, so a mix-up fails the build.
 # Copy OUT_DIR's ffboot.bin, marble_init.bin and FUJIMOD/XCAPE.BIN to the SD card root.
 set -e
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 STOCK="${1:-$REPO/../xt5-sd-mod-pipeline}"
 OUT="${2:-$REPO/build/sd-card}"
 FW="$STOCK/ffboot.bin"
-TGT="$REPO/firmware/xt5-431"
+export XCAPE_TARGET="${XCAPE_TARGET:-xt5-431}"
+TGT="$REPO/firmware/$XCAPE_TARGET"
+[ -d "$TGT" ] || { echo "unknown XCAPE_TARGET $XCAPE_TARGET (no $TGT)"; exit 1; }
 # Git Bash and WSL commonly ship only python3, so never hardcode `python`. Prefer an interpreter that can
 # actually import pyelftools, since that is what the whole pipeline needs; PYTHON overrides.
 if [ -n "${PYTHON:-}" ] && command -v "$PYTHON" >/dev/null 2>&1; then
@@ -32,10 +36,11 @@ export UNICORN_PYTHON="${UNICORN_PYTHON:-$PY}"
 
 [ -f "$FW" ] || { echo "stock ffboot.bin not found at $FW (set STOCK_DIR)"; exit 1; }
 
+echo "== target $XCAPE_TARGET =="
 echo "== compiling the core (card mode) and the mods (image mode) from source =="
-"$PY" "$REPO/tools/build_mod.py" --mod "$REPO/mod/xt5-core" --target-dir "$TGT" --firmware "$FW" \
+"$PY" "$REPO/tools/build_mod.py" --mod "$REPO/mod/xt5-core" --target-dir "$TGT" --target-name "$XCAPE_TARGET" --firmware "$FW" \
     --mode card --region 1b98000:7000 --card-bss 199e000:1bc0 --out "$REPO/build/core/xt5-core"
-"$PY" "$REPO/tools/build_mod.py" --mod "$REPO/mod/xt5-setup-category" --target-dir "$TGT" --firmware "$FW" \
+"$PY" "$REPO/tools/build_mod.py" --mod "$REPO/mod/xt5-setup-category" --target-dir "$TGT" --target-name "$XCAPE_TARGET" --firmware "$FW" \
     --mode image --region 400000:bc000 --out "$REPO/build/mod-sd/xt5-setup-category"
 
 # Never let a firmware update file near a card build (the camera would offer to install it).
