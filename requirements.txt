@@ -1,0 +1,6 @@
+# Python packages for the build, the emulator check and the tests: pip install -r requirements.txt
+pyelftools
+unicorn
+lz4
+pillow
+numpy

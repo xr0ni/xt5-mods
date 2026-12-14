@@ -8,8 +8,8 @@ pipeline (compile the mods, assemble the SD card image, run the emulator check) 
 - **LLVM** on your `PATH`: `clang`, `ld.lld`, `llvm-nm`, `llvm-objcopy`, `llvm-objdump`. clang
   cross-compiles to AArch64 out of the box, so one LLVM install is all the compiler you need.
   (Tested with LLVM 22; anything recent works.)
-- **Python 3** with [`pyelftools`](https://pypi.org/project/pyelftools/) (`pip install pyelftools`)
-  and [`unicorn`](https://pypi.org/project/unicorn/) (`pip install unicorn`, for the emulator check).
+- **Python 3** with the packages in `requirements.txt` (`pip install -r requirements.txt`): pyelftools,
+  unicorn (the emulator check), lz4 (fast-boot packing), Pillow (screen renders) and numpy (tests).
 - A POSIX shell to run the build script: **Git Bash** on Windows, or any shell on Linux/macOS.
 - The stock X-T5 4.31 SD startup files — `ffboot.bin` and `marble_init.bin` — in a directory
   **outside** this repo. They come from the camera's own firmware; we don't redistribute them.
@@ -29,27 +29,20 @@ copy the card** — it emulates the loader and every mod against the image and v
 structure, hooks, settings and effects. On success, copy `OUT_DIR`'s `ffboot.bin`, `marble_init.bin`
 and `FUJIMOD/XCAPE.BIN` to the SD card root.
 
-### Boot speed (~80 s) — see `docs/BOOT_SPEED.md`
+### Fast boot (what the releases use)
 
-> **The "ABI 3 zero-extent" / `XCAPE_LEAN=1` fast-boot steps below do not work on the X-T5 and
-> never did.** The shipped loader is request **ABI 1** and streams the whole 96.7 MB `ffboot.bin`;
-> it has no zero-run skip, so both the plain and the lean card read the full image and boot in ~80 s.
-> `docs/BOOT_SPEED.md` has the proof and the real levers. The two steps are kept here only as a record
-> of what was tried.
+Releases are built from a **speed-loader** startup pair and `XCAPE_LEAN=1`. They boot from exFAT or
+FAT32 cards in about 2-3 s:
 
-1. ~~Current FujiMod startup files as `STOCK_DIR`.~~ The `sd-boot-v1-startup xt5-431` loader rejects any
-   request whose ABI is not 1 (`FAIL(-100)`); the "request ABI 3 fills known-zero extents" code in
-   `builder/build_card_v8.py` is gated on `abi == 3` and never runs.
-2. ~~`XCAPE_LEAN=1`.~~ Blanking sections only changes bytes to zero; the loader still reads the same
-   number of bytes, so boot time is unchanged (and the blanked ranges are not the recipe's
-   flash-reloaded extents).
+```sh
+XCAPE_LEAN=1 bash tools/build.sh path/to/card-speed OUT_DIR
+```
 
-> **What boots on our X-T5 (December 2026, macOS build):** the startup pair made by current FujiMod
-> `main` (`fujimod-sd-card sd-boot-v1-startup xt5-431 DAT DIR`, a 141,824-byte `marble_init.bin`, stock
-> `ffboot.bin` CRC 0x8730fb54) built with `XCAPE_LEAN=1` reproduces the v1.0 release card byte for byte
-> and boots. The emulator reports `lean loader runs: 4 ... read 12.1 MB`. The older x70view `card-fcb`
-> pair (request ABI 1) gave a black screen until a battery pull on the same camera. So the warning above
-> may only apply to the older loader. Compare your card against the release before copying it.
+`card-speed` holds `ffboot.bin` + `marble_init.bin` made by FujiMod's `fujimod-sd-card` with the exFAT speed
+loader that is committed in `tools/speed/`. The build sees the speed loader and packs `ffboot.bin` (LZ4 + SD
+high speed) after the emulator check. How to make that folder: [BOOT_SPEED.md](BOOT_SPEED.md#building-a-fast-boot-card).
+Any other stock pair (for example plain `fujimod-sd-card sd-boot-v1-startup xt5-431`) still builds and
+boots, only slower, and the older ones read FAT32 cards only.
 
 > No compiled binaries ship in git (firmware-derived binaries are kept out on purpose; see
 > `.gitignore`). A **release** also carries the three ready-to-copy files for people who don't want to
@@ -104,9 +97,16 @@ The firmware- and target-specific inputs are vendored here:
 See [HANG_TRACE.md](HANG_TRACE.md): the mods keep a trace of recent events in RAM that
 `tools/trace/read_trace.py` reads over USB after a hang.
 
-## Unit tests (optional)
+## Tests
+
+The emulator check runs on every build. Run these too before you open a pull request:
 
 ```sh
+python3 tools/test_og_words.py STOCK_DIR/ffboot.bin       # every OPEN GATE word against stock 4.31
+python3 tools/test_og_label.py STOCK_DIR/ffboot.bin       # the OPEN GATE label words
+python3 tools/cine/test_cine.py                            # RED halation engine
+python3 tools/lut/tests/test_xlut.py                       # LUT converter accuracy
+python3 tools/lut/tests/test_film.py                       # LUT FILM files
 cc -DRECIPE_TEST mod/xt5-setup-category/recipe.c -o /tmp/rtest && /tmp/rtest   # recipe parser
 cc -DGRAIN_TEST  mod/xt5-setup-category/grain.c  -o /tmp/g     && /tmp/g       # grain levels
 ```

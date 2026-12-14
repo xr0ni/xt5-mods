@@ -10,7 +10,11 @@ Checks:
   3. the display-rect hook site holds the BL we claim, and it targets the stock lookup;
   4. the live-view helper words the hook calls are the ones we expect.
 
-    python tools/test_og_words.py [path/to/xt5-431.elf]
+    python tools/test_og_words.py path/to/ffboot.bin      (the stock 4.31 ffboot.bin, the build's STOCK_DIR)
+    python tools/test_og_words.py path/to/xt5-431.elf
+
+A file that is not an ELF is read as the flat RAM image: the plain ffboot.bin, whose byte offset is the
+address.
 """
 import re
 import struct
@@ -53,12 +57,15 @@ def parse_words(text):
 def main(argv):
     global fail
     elf_path = argv[1] if len(argv) > 1 else ELF_DEFAULT
-    from elftools.elf.elffile import ELFFile
-
     f = open(elf_path, "rb")
-    elf = ELFFile(f)
-    segs = sorted((s["p_vaddr"], s["p_filesz"], s["p_offset"])
-                  for s in elf.iter_segments() if s["p_type"] == "PT_LOAD")
+    if f.read(4) == b"\x7fELF":
+        from elftools.elf.elffile import ELFFile
+        f.seek(0)
+        elf = ELFFile(f)
+        segs = sorted((s["p_vaddr"], s["p_filesz"], s["p_offset"])
+                      for s in elf.iter_segments() if s["p_type"] == "PT_LOAD")
+    else:                                   # the plain ffboot.bin: offset == address
+        segs = [(0, f.seek(0, 2), 0)]
 
     def rd(va, n):
         for v, sz, o in segs:
