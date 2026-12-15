@@ -102,9 +102,9 @@ DIAG.TXT also has `lut st<status> slot<n> runs<n> ticks<n>` (status 1 ready, 2 f
 
 ## LUT FILMS: your LUTs as film simulations
 
-**Status:** new in XMOD 1.6, not yet camera-tested. It follows the camera-proven method of sawdsawd's X-T5
-4.31 LUT films (x70view `film_lut`). The earlier LUT FILM row (LUT on NOSTALGIC NEG) was camera-confirmed
-on 4.31, 2026-12-09.
+**Status: camera-confirmed** in XMOD 1.6 on an X-T5 4.32 (2026-12-14: the rows, their names and letter
+icons, and the looks). LUT OPACITY is emulator-tested only so far. It follows sawdsawd's camera-proven X-T5
+4.31 LUT films (x70view `film_lut`) and replaces the LUT FILM row of 1.5 (the LUT on NOSTALGIC NEG's slot).
 
 Each `FILM<n>.BIN` on the card is a film simulation of its own, listed **after NOSTALGIC NEG** in
 FILM SIMULATION, in the Q menu and in the film pop-up, under its LUT's name (`FILM0.BIN` is **REC.709**).

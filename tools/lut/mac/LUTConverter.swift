@@ -526,7 +526,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !FileManager.default.fileExists(atPath: base.path) {
             try? packFilm(buildFilmTable(nil)).write(to: base)
         }
-        status.stringValue = lines.joined(separator: "\n") + "\nIn the XMOD menu: TONE → LUT. As films: FILM SIMULATION, after NOSTALGIC NEG."
+        status.stringValue = lines.joined(separator: "\n") + "\nXMOD: TONE → LUT, or FILM SIMULATION after NOSTALGIC NEG."
         if first <= 7 { slot.selectItem(at: first - 1) }
     }
 }
