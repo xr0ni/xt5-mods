@@ -75,8 +75,8 @@ list, status and roadmap: [docs/XMOD.md](docs/XMOD.md).
 ## Install
 
 XMOD runs on **X-T5 firmware 4.32**: download the card zip from the
-[latest release](https://github.com/PrototypeATL/xt5-mods/releases/latest). For firmware 4.31, use the
-[V1.5 4.31 release](https://github.com/PrototypeATL/xt5-mods/releases/tag/v1.5-4.31); it has no LUT FILMS.
+[latest release](../../releases/latest). For firmware 4.31, use the
+[V1.5 4.31 release](../../releases/tag/v1.5-4.31); it has no LUT FILMS.
 
 1. Format an SD card in the camera, or on a computer as exFAT or FAT32 with an MBR (Master Boot Record)
    partition map. The fast-boot loader reads exFAT and FAT32 and reaches live view in about 2-3 s
