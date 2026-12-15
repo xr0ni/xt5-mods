@@ -38,6 +38,9 @@ bool fm_card_busy(void);
 const char *fm_lut_name(unsigned slot);
 void fm_lut_names_load(int force);
 extern volatile uint32_t fm_xc_live;          /* xcape.c: 0 in the emulator (no page mapper, no card there) */
+int fm_film_icons_build(const char *letters, unsigned char *mem);   /* filmicon.c */
+int fm_film_icons_write(int on);
+uint64_t fm_film_icon_id(unsigned row, unsigned size);
 
 typedef int (*mapper_fn)(uintptr_t address, uint64_t size, unsigned flags);
 typedef void (*pack_fn)(const void *src, void *dst);
@@ -59,7 +62,7 @@ typedef void (*copy_fn)(uint64_t dst, uint64_t src);
 #define TEXT_SLOT(id) ((volatile uint16_t *)(0x00bc35f8ul + ((id) - 0x141du) * 0x42ul))
 
 enum {
-    TABLE_BYTES = 0xb640, CURVE_BYTES = 3 * 76, RWX = 7, LUT_ROWS = 8, NAME_CHARS = 27,
+    TABLE_BYTES = 0xb640, CURVE_BYTES = 3 * 76, RWX = 7, LUT_ROWS = 8, NAME_CHARS = 27, ICON_MEM = 24 * 2048,
     FILM_SETTING = 0x6a3, STORE_LUT1 = 27, NN_UI = 16, NN_INDEX = 12, LUT_INDEX = 14,
     MAGIC = 0x4d4c4658u /* "XFLM" */, VERSION = 1,
     STOCK_TABLE_SUM = 0x65797174u,            /* table 2, u32 sum: NOSTALGIC NEG on 4.31 and 4.32 */
@@ -117,6 +120,9 @@ static uint8_t opacity[LUT_ROWS];             /* per FILM file: LUT OPACITY valu
 static bool opacity_dirty;
 static int shown_row = -2;                    /* the row table 2 holds (-1 NOSTALGIC NEG's own, -2 not yet) */
 static char names[LUT_ROWS][NAME_CHARS + 1];
+static char letters[LUT_ROWS];                /* each row's icon letter (filmicon.c) */
+static int icons;                             /* 0 not built yet, 1 built, -1 a template did not check out */
+static bool icon_fields_on;
 
 static uint32_t sum32(const volatile void *p, uint32_t bytes)
 {
@@ -228,11 +234,17 @@ static void make_names(void)
         char *o = names[k];
         unsigned i = 0, n = present[k];
         const char *v = n ? fm_lut_name(n) : "REC.709";
+        letters[k] = (char)('0' + n);                 /* untitled: the slot's digit */
         if (!v || !v[0]) {
             o[i++] = 'L', o[i++] = 'U', o[i++] = 'T', o[i++] = ' ', o[i++] = (char)('0' + n);
         } else {
             for (; v[i] && i < NAME_CHARS; ++i)
                 o[i] = v[i] >= 'a' && v[i] <= 'z' ? (char)(v[i] - 32) : v[i];
+            for (unsigned j = 0; j < i; ++j)              /* the name's first letter or digit */
+                if ((o[j] >= 'A' && o[j] <= 'Z') || (o[j] >= '0' && o[j] <= '9')) {
+                    letters[k] = o[j];
+                    break;
+                }
         }
         o[i] = 0;
     }
@@ -305,7 +317,7 @@ static bool setup(void)
         return false;
     }
     if (!fm_film_mem && fm_xc_live)
-        fm_film_mem = MALLOC(3 * sizeof(struct film));
+        fm_film_mem = MALLOC(3 * sizeof(struct film) + ICON_MEM);
     if (!fm_film_mem) {
         refused = true;
         fm_film_status = FILM_NO_MEMORY;
@@ -333,6 +345,45 @@ static bool setup(void)
     make_names();
     ready = true;
     return true;
+}
+
+/* ---- the rows' icons (filmicon.c) -------------------------------------------------------------------
+ * The card gives every icon field of a LUT row the row's name (its text slot). Once filmicon.c's words are
+ * all in place the fields take the row's own icons; if the words are ever lost they go back to the names.
+ * Fields: FILM SIMULATION +0x08 caption, +0x20 / +0x30 list icons; Q +0x20 tile; pop-up +0x20 / +0x30. */
+static const struct { uint8_t node, at, size; } icon_field[] = {
+    {0, 0x08, 0}, {0, 0x20, 1}, {0, 0x30, 1}, {1, 0x20, 2}, {2, 0x20, 1}, {2, 0x30, 1},
+};
+
+static void set_icon_fields(bool on)
+{
+    for (unsigned f = 0; f < sizeof icon_field / sizeof icon_field[0]; ++f) {
+        const struct row_save *sv = &saves[icon_field[f].node];
+        if (!sv->ok)
+            continue;
+        uintptr_t recs = *(const volatile uint64_t *)(uintptr_t)(film_nodes[icon_field[f].node] + 0x28);
+        for (uint32_t k = 0; k < fm_film_count; ++k) {
+            volatile uint64_t *w = (volatile uint64_t *)(recs + 0x60 * (sv->first + k) + icon_field[f].at);
+            uint64_t text = film_text[k], icon = fm_film_icon_id(k, icon_field[f].size);
+            if (*w != (on ? text : icon) || !map((uintptr_t)w, 8))
+                continue;                     /* not a field we gave the row */
+            *w = on ? icon : text;
+            fm_scratch_cache((const volatile void *)w, 8, 1);
+        }
+    }
+    icon_fields_on = on;
+}
+
+/* Each poll: the icons once, then every word checked (and rewritten after a reload) and the fields moved. */
+void fm_lutfilm_icons(void)
+{
+    if (!ready || icons < 0)
+        return;
+    if (!icons)
+        icons = fm_film_icons_build(letters, (unsigned char *)&fm_film_mem[3]) ? 1 : -1;
+    bool on = icons > 0 && fm_film_icons_write(1);
+    if (on != icon_fields_on)
+        set_icon_fields(on);
 }
 
 /* table := base + opacity * (LUT - base), node by node (12-bit values, q8 weight). */
@@ -427,6 +478,7 @@ void fm_lutfilm_poll(void)
     if (!fm_xc_live || !setup())
         return;
     keep_names();
+    fm_lutfilm_icons();
     int k = stored_row();
     uint32_t v = fm_item_value(FM_ITEM_LUTFILM);
     if (k != shown_row) {

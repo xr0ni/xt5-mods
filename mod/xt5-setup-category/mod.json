@@ -41,6 +41,7 @@
     "xpan.c",
     "halo.c",
     "lutfilm.c",
+    "filmicon.c",
     "cine.c",
     "recipe.c",
     "recipe_cat.c",

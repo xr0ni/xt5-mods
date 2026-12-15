@@ -253,6 +253,83 @@ def main():
         call(sym['fm_og_label_poll'][0])                                # ...and the label with it
         print('open gate label ok: 5 words, follows OPEN GATE 4K, icons %d + %d + %d B' % sizes)
 
+    # LUT FILMS icons (filmicon.c): 4 getter gates and 10 icon-id bounds in section 6 (not in the card: seeded
+    # with the stock words, the same on 4.31 and 4.32), icons built from the stock ETERNA icons in the image
+    # and compared byte for byte with tools/film_icons.py. The words are left on for lutfilm_check.
+    if 'fm_film_icons_build' in sym:
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tools'))
+        import film_icons
+        src = open(os.environ['EMU_STOCK_FFBOOT'], 'rb').read() if os.environ.get('EMU_STOCK_FFBOOT') else ff
+        lay, glyphs = film_icons.parse_header()
+        pages = set(range(0x58C000, 0x59E000, 0x1000))
+        for t in lay:
+            at = struct.unpack_from('<Q', src, film_icons.ICON_TABLE + 16 * t['icon'] + 8)[0]
+            pages |= set(range(at & ~0xFFF, at + t['bytes'] + 0x1000, 0x1000))
+        for pg in sorted(pages):
+            try:
+                uc.mem_map(pg, 0x1000)
+            except UcError:
+                pass
+            uc.mem_write(pg, src[pg:pg + 0x1000])
+        for pg in (0x4E70000, 0x4E72000, 0x5250000, 0x5255000, 0x5B000):
+            try:
+                uc.mem_map(pg, 0x1000)
+            except UcError:
+                pass
+        for stub in (fw(0x14C9A18), fw(0x14C9780)):          # FM_MAPPER_ADDR (ok), FM_DCACHE_CLEAN_ADDR
+            uc.mem_write(stub, struct.pack('<2I', 0x52800000, RET))
+        uc.mem_write(0x5B890, struct.pack('<I', RET))                 # FM_ICACHE_SYNC_ADDR
+        GETTERS = (0x5255374, 0x52553C4, 0x5255414, 0x5255464)
+        BOUNDS = ((0x4E70214, 0xD2822341), (0x4E72090, 0xD2822340), (0x4E723EC, 0xD2822341),
+                  (0x4E7264C, 0xD2822341), (0x4E72D38, 0xD2822341), (0x525013C, 0xD2822343),
+                  (0x5250210, 0xD2822341), (0x525512C, 0xD2822342), (0x52555BC, 0xD2822341),
+                  (0x52556C4, 0xD2822341))
+        w32 = lambda a: struct.unpack('<I', uc.mem_read(a, 4))[0]
+        r32 = lambda name: w32(sym[name][0])
+        MEM, LETTERS = 0x7E400000, 0x7E410000
+        uc.mem_map(MEM, 0x20000)
+        letters = 'R1KAMW29'
+        uc.mem_write(LETTERS, letters.encode())
+        assert call(sym['fm_film_icons_build'][0], LETTERS, MEM) == 1, 'templates refused'
+        # section 6 not loaded (zeros): nothing written
+        assert call(sym['fm_film_icons_write'][0], 1) == 0 and w32(GETTERS[0]) == 0, 'wrote without section 6'
+        for a in GETTERS:
+            uc.mem_write(a, struct.pack('<I', 0x929FFFE1))
+        for a, w in BOUNDS:
+            uc.mem_write(a, struct.pack('<I', w))
+        assert call(sym['fm_film_icons_write'][0], 1) == 1 and r32('fm_icon_applied') == 1, 'words refused'
+        for k, a in enumerate(GETTERS):
+            w = w32(a)
+            assert w >> 26 == 0x05, hex(w)
+            d = w & 0x3FFFFFF
+            d = d - (1 << 26) if d & (1 << 25) else d
+            assert a + 4 * d == sym['fm_icon_gate%d' % k][0], 'gate %d' % k
+        for a, w in BOUNDS:
+            assert w32(a) == (w & ~(0xFFFF << 5)) | (0x1132 << 5), hex(a)
+        for k, ch in enumerate(letters):
+            for z, t in enumerate(lay):
+                i = 3 * k + z
+                ident = 0xFF000000 + 0x111B + i
+                at = film_icons.struct.unpack_from('<Q', src, film_icons.ICON_TABLE + 16 * t['icon'] + 8)[0]
+                tpl = src[at:at + t['bytes']]
+                ref = film_icons.build(tpl, t, *glyphs[ch])
+                size = struct.unpack('<I', uc.mem_read(sym['fm_icon_bytes'][0] + 4 * i, 4))[0]
+                assert size == len(ref), (ch, z, size, len(ref))
+                assert call(sym['fm_icon_gate3'][0], ident) == MEM + 2048 * i, 'gate data'
+                assert bytes(uc.mem_read(MEM + 2048 * i, size)) == ref, f'icon {ch} size {z} differs from tools/film_icons.py'
+                ww, hh = struct.unpack_from('<HH', src, film_icons.ICON_TABLE + 16 * t['icon'])
+                assert call(sym['fm_icon_gate0'][0], ident) == ww and call(sym['fm_icon_gate1'][0], ident) == hh
+                assert call(sym['fm_icon_gate2'][0], ident) == 1, 'gate kind'
+        assert call(sym['fm_film_icons_write'][0], 0) == 1 and w32(GETTERS[2]) == 0x929FFFE1 and \
+            w32(BOUNDS[3][0]) == BOUNDS[3][1], 'off did not restore stock'
+        uc.mem_write(BOUNDS[5][0], struct.pack('<I', 0xD503201F))   # a foreign word: refuse everything
+        assert call(sym['fm_film_icons_write'][0], 1) == 0 and w32(GETTERS[0]) == 0x929FFFE1 and \
+            r32('fm_icon_fault_site') == BOUNDS[5][0], 'a foreign word must refuse the set'
+        uc.mem_write(BOUNDS[5][0], struct.pack('<I', BOUNDS[5][1]))
+        assert call(sym['fm_film_icons_write'][0], 1) == 1
+        print('film icons ok: 24 icons (3 sizes x 8 letters) = tools/film_icons.py byte for byte, 4 gates + 10 '
+              'bounds, nothing without section 6, stock back on off, a foreign word refuses')
+
     # OPEN GATE (og_words.c): one switch, 51 words -- the capture words, the 6.2K live-view set, both 4K
     # HQ frame-rate halves and the 6.2K container height cell. Section 5 (0x28eb000..0x37a6000) holds most
     # of them and is not in the emulator, so seed every word with its stock value and give the rect hook's

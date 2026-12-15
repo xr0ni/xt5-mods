@@ -159,6 +159,12 @@ the camera.
 - `tools/lut/film.py` (and the Mac app, byte-identical) do the maths offline. The camera only checks the
   file, copies it in and repacks the two prepared still buffers with the camera's own packer
   (`0x137ab88`).
+- **Icons** (`filmicon.c`, `tools/film_icons.py`): each row gets the stock ETERNA film-frame icon with its
+  LUT's first letter (REC.709 "R", an untitled slot its digit) in the caption, list and Q sizes. The
+  letters are Source Sans 3 Bold outlines (SIL Open Font License, `tools/fonts/`). The camera builds them
+  in RAM and answers 24 new icon ids through four gates on the section-6 icon getters, with the ten
+  "is this an icon" bounds raised; every word is checked against stock first. Without them the rows show
+  their names in the icon boxes, as before.
 - The menus pick the selected row from the internal code, which the LUT films share with NOSTALGIC NEG:
   XMOD's hook on `ui_property_current_option` answers the stored LUT row instead.
 - At first use the camera checks that table 2 is the stock bytes and the rows are on the card; otherwise

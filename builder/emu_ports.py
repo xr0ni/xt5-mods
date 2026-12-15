@@ -742,6 +742,25 @@ def lutfilm_check(uc, call, sym, apply, setting, words=()):
     assert show(-1) == 0 and state()[0] == stock_table
     uc.mem_write(src + 0x158, struct.pack('<I', 12))
     assert copied() == 12, 'job moved after the LUT film was left'
+    # The rows' icon fields (filmicon.c words left on by emu_mod_menu): names -> icons, and back when lost.
+    if 'fm_lutfilm_icons' in sym and struct.unpack('<I', uc.mem_read(sym['fm_icon_applied'][0], 4))[0]:
+        node = 0x1831118
+        rows, recs = struct.unpack('<QQ', uc.mem_read(node + 0x20, 16))
+        keys = [struct.unpack('<i', uc.mem_read(rows + 16 * k, 4))[0] for k in range(40)]
+        first = keys.index(27)
+        field = lambda k, at: struct.unpack('<Q', uc.mem_read(recs + 0x60 * (first + k) + at, 8))[0]
+        assert field(0, 0x08) == 0x1421 and field(1, 0x20) == 0x1422, 'card: the names in the icon fields'
+        call(sym['fm_lutfilm_icons'][0], count=50_000_000)
+        assert field(0, 0x08) == 0xFF00111B and field(0, 0x20) == 0xFF00111C and field(7, 0x30) == 0xFF001131, \
+            [hex(field(0, 0x08)), hex(field(0, 0x20)), hex(field(7, 0x30))]
+        assert field(0, 0x10) == 0x1421, 'the name stays'
+        uc.mem_write(0x5255374, struct.pack('<I', 0))          # section 6 reloaded mid-way: a foreign word
+        call(sym['fm_lutfilm_icons'][0], count=50_000_000)
+        assert field(0, 0x08) == 0x1421 and field(7, 0x30) == 0x1428 + 1, 'fields not back to the names'
+        uc.mem_write(0x5255374, struct.pack('<I', 0x929FFFE1))
+        call(sym['fm_lutfilm_icons'][0], count=50_000_000)
+        assert field(3, 0x20) == 0xFF001125, 'icons not back'
+        print('ports lutfilm icons ok: the rows take their icons once filmicon.c is in, the names when it is lost')
     print('ports lutfilm ok: LUT FILMS row -> table 2 + curve 9 log encoding, both still buffers repacked (stock '
           'packer); corrupt file refused; NOSTALGIC NEG table back byte for byte; job copy 12 -> 14 only while a '
           'LUT film is shown')
