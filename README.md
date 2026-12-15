@@ -1,7 +1,5 @@
 <div align="center">
 
-<img src="docs/media/mods-banner.png" alt="XMOD for Fujifilm X-T5" width="100%">
-
 **Film looks, LUTs, custom crops and composition tools for the Fujifilm X-T5. They load from an SD
 card and are 100% reversible.**
 
