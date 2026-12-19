@@ -10,6 +10,10 @@ _MOVED = {
         0x1478DC8: 0x1478DD0,   # osd_install_plane
         0x147912C: 0x1479134,   # osd_convert_install call site
         0x149519C: 0x14951A4,   # cfg_read
+        0x14C5DF4: 0x14C5DFC,   # AirDrop kernel task create
+        0x14C6318: 0x14C6320,   # fuji_native_sleep (AirDrop worker + Linux wake)
+        0x14C66A8: 0x14C66B0,   # kernel tick getter (AirDrop clock)
+        0x14C6898: 0x14C68A0,   # task event post
         0x14C71DC: 0x14C71E4,   # (return address planted on a task stack)
         0x14C9780: 0x14C9788,   # D-cache clean (whole)
         0x14C97AC: 0x14C97B4,   # D-cache clean (loader's)
@@ -19,6 +23,10 @@ _MOVED = {
         0x2D14A38: 0x2D14AC8,   # still_jpeg_encode_start
         0x2D1BC80: 0x2D1BD10,   # still_exif_build helper
         0x2D1D914: 0x2D1D9A4,   # still_plane_resize
+        0x2DF3750: 0x2DF3800,   # AirDrop Linux wake helper
+        0x2E23CF8: 0x2E23DC8,   # AirDrop Linux SYSTEM shell request (rpmsg id 0x75)
+        0x14C6B34: 0x14C6B3C,   # lock(id, timeout)
+        0x14C6B94: 0x14C6B9C,   # unlock(id)
         0x2EBDAD0: 0x2EBDC68,   # row_to_readout
         0x2EC06DC: 0x2EC0874,   # readout_aspect
         0x2EC06E8: 0x2EC0880,   # 16:9 override cmp/tst

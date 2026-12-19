@@ -9,6 +9,7 @@
 #include "osd.h"
 #include "xcape.h"
 #include "xpan.h"
+#include "airdrop.h"
 
 uint32_t fm_item_value(unsigned item);
 extern const volatile unsigned char menu_cursor[];
@@ -389,6 +390,10 @@ static void surround(const struct fm_osd *osd, const struct guide *g, unsigned v
 
 void fm_osd_draw(const struct fm_osd *osd)
 {
+    if (fm_airdrop_active()) {           /* AirDrop app owns the whole plane while open */
+        fm_airdrop_draw(osd);
+        return;
+    }
     if (fm_xcape_on) {                   /* Xcape owns the whole plane; input drives it (stock menu stays closed) */
         fm_xcape_draw(osd);
         return;

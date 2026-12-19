@@ -714,6 +714,8 @@ def main():
         loader_check(uc, call, patches)
     else:
         reload_check(uc, call, sym, patches, lookup)
+    if 'fm_airdrop_boot' in sym:
+        airdrop_check(uc, call, sym)
 
 
 def reload_check(uc, call, sym, patches, core_lookup):
@@ -2304,6 +2306,176 @@ def osd_random(uc, call, sym, primary, lengths, row):
         else:
             assert (ok and got == want) or (not ok and got == pixels), case
     print('osd random lines ok')
+
+
+def airdrop_check(uc, call, sym):
+    """AirDrop (airdrop.c + airdrop_app.c from x70view PR #3235): the app's worker model, its host
+    services and its screen, all inside the xt5-mods image. Stubs only the stock calls the host makes
+    (mapper, task create, sleep, tick, fs_dir_*); the app's own init/scan_photos/step/encode_line and
+    the host's draw into the OSD plane run for real."""
+    from unicorn import UC_HOOK_CODE
+    width, height, stride = 960, 640, 0xF00
+    primary, lengths, sdesc = 0x60000000, 0x61000000, 0x61200000
+    for base, size in ((0x24000000, 0x300000), (0x24300000, 0x300000), (0x24600000, 0x100000),
+                       (0x23a9000, 0x1000), (0x0524F000, 0x1000), (primary, 0x1000000),
+                       (lengths, 0x200000), (sdesc & ~0xFFF, 0x1000)):
+        have = [(r[0], r[1]) for r in uc.mem_regions()]
+        for p in range(base, base + size, 0x1000):
+            if not any(a <= p < b for a, b in have):
+                try:
+                    uc.mem_map(p, 0x1000)
+                except UcError:
+                    pass
+    w32 = lambda nm, v: uc.mem_write(sym[nm][0], struct.pack('<I', v & 0xffffffff))
+    r32 = lambda nm: struct.unpack('<I', uc.mem_read(sym[nm][0], 4))[0]
+
+    # Stock stubs the host calls. Every mapper call succeeds; the task create accepts the cfg.
+    uc.mem_write(fw(0x14C9A18), struct.pack('<2I', 0x52800000, RET))    # mapper(addr,size,flags) -> 0
+    uc.mem_write(fw(0x14C5DF4), struct.pack('<2I', 0x52800000, RET))    # task create(&cfg) -> 0
+    uc.mem_write(fw(0x14C6318), struct.pack('<I', RET))                 # sleep(ticks)
+
+    clock = [100]
+    def tick_hook(uc_, addr, size, data):
+        p = uc_.reg_read(UC_ARM64_REG_X0)
+        uc_.mem_write(p, struct.pack('<I', clock[0] & 0xffffffff))
+        clock[0] += 1
+        uc_.reg_write(UC_ARM64_REG_X0, 0)
+        uc_.reg_write(UC_ARM64_REG_PC, uc_.reg_read(UC_ARM64_REG_LR))
+    uc.hook_add(UC_HOOK_CODE, tick_hook, begin=fw(0x14C66A8), end=fw(0x14C66A8))
+
+    sleep_hits = [0]
+    def sleep_hook(uc_, addr, size, data):
+        sleep_hits[0] += 1
+        if sleep_hits[0] >= 2:                 # one air_task call = one full loop iteration
+            uc_.reg_write(UC_ARM64_REG_PC, STOP)
+    uc.hook_add(UC_HOOK_CODE, sleep_hook, begin=fw(0x14C6318), end=fw(0x14C6318))
+
+    def cstr(uc_, addr):
+        out = bytearray()
+        while True:
+            c = uc_.mem_read(addr + len(out), 1)[0]
+            if not c:
+                return out.decode('latin1')
+            out.append(c)
+
+    dirs, dir_state, dir_next = {}, {}, [1]
+    def dir_open_hook(uc_, addr, size, data):
+        path = cstr(uc_, uc_.reg_read(UC_ARM64_REG_X0))
+        h = dir_next[0]; dir_next[0] += 1
+        dirs[h] = path; dir_state[h] = 0
+        uc_.mem_write(uc_.reg_read(UC_ARM64_REG_X1), struct.pack('<i', h))
+        uc_.reg_write(UC_ARM64_REG_X0, 0)
+        uc_.reg_write(UC_ARM64_REG_PC, uc_.reg_read(UC_ARM64_REG_LR))
+
+    def put_entry(uc_, ptr, name, size, attr):
+        buf = bytearray(0x50)
+        nb = name.encode('latin1')[:0x2f]
+        buf[:len(nb)] = nb
+        struct.pack_into('<Q', buf, 0x30, size)
+        buf[0x40] = attr
+        uc_.mem_write(ptr, bytes(buf))
+
+    def dir_read_hook(uc_, addr, size, data):
+        h = uc_.reg_read(UC_ARM64_REG_X1) & 0xffffffff
+        path = dirs.get(h, '').upper()
+        idx = dir_state.get(h, 0)
+        if path == 'A:\\DCIM':
+            entries = [('100_FUJI', 0, 0x10)]
+        elif '100_FUJI' in path:
+            entries = [('DSCF1000.JPG', 1000000, 0), ('DSCF1001.JPG', 2000000, 0)]
+        else:
+            entries = []
+        if idx < len(entries):
+            name, sz, attr = entries[idx]
+            put_entry(uc_, uc_.reg_read(UC_ARM64_REG_X2), name, sz, attr)
+            dir_state[h] = idx + 1
+            uc_.reg_write(UC_ARM64_REG_X0, 0)
+        else:
+            uc_.reg_write(UC_ARM64_REG_X0, 1)
+        uc_.reg_write(UC_ARM64_REG_PC, uc_.reg_read(UC_ARM64_REG_LR))
+
+    def dir_close_hook(uc_, addr, size, data):
+        uc_.reg_write(UC_ARM64_REG_X0, 0)
+        uc_.reg_write(UC_ARM64_REG_PC, uc_.reg_read(UC_ARM64_REG_LR))
+
+    for a in (0x11225B0,):
+        uc.hook_add(UC_HOOK_CODE, dir_open_hook, begin=a, end=a)
+    uc.hook_add(UC_HOOK_CODE, dir_read_hook, begin=0x1122630, end=0x1122630)
+    uc.hook_add(UC_HOOK_CODE, dir_close_hook, begin=0x1122728, end=0x1122728)
+
+    # Boot (display hook, once) creates the worker; cfg is the task create call's argument.
+    w32('fm_xc_live', 1)
+    call(sym['fm_airdrop_boot'][0])
+    assert r32('air_created') == 1 and uc.mem_read(sym['air_boot_rc'][0], 1)[0] == ord('R'), 'AirDrop worker not created'
+    cfg = sym['fm_airdrop_boot.cfg'][0] if 'fm_airdrop_boot.cfg' in sym else None
+    if cfg:
+        cid, _, cname, cprio, cstack, centry, cexinf, cfield = struct.unpack('<IIQIIQQI', uc.mem_read(cfg, 0x2c))
+        assert 0xB0 <= cid <= 0xDF and cprio == 10 and cstack == 0x10000 and centry == sym['air_task'][0] \
+            and cfield == 0 and cstr(uc, cname) == 'adui', (hex(cid), cprio, cstack, cstr(uc, cname))
+
+    # Open: maps + clears the window and signals the worker.
+    call(sym['fm_airdrop_open'][0])
+    assert call(sym['fm_airdrop_active'][0]) == 1, 'AirDrop did not open'
+    assert r32('air_state') == 0 and r32('air_frame_ready') == 0, 'AirDrop ready before the worker ran'
+
+    # version 1: the screen-first milestone skips the Linux bring-up in the app (tested separately)
+    uc.mem_write(sym['air_host'][0] + 4, struct.pack('<I', 1))
+    # PHOTOS.IDX: in the emulator (fm_xc_live == 0) the worker does not call read_file; preload the
+    # index and its length (offset 120 = 0x78 in struct airdrop_host).
+    idx_data = b'100_FUJI\tDSCF1000.JPG\t1000000\n100_FUJI\tDSCF1001.JPG\t2000000\n'
+    uc.mem_write(sym['air_index'][0], idx_data)
+    uc.mem_write(sym['air_host'][0] + 120, struct.pack('<I', len(idx_data)))
+    w32('fm_xc_live', 0)                       # no stock GUI flush in the emulator
+    sleep_hits[0] = 0
+    call(sym['air_task'][0], count=500_000_000)
+    assert r32('air_state') == 2 and r32('air_frame_ready') == 1 and r32('air_map_err') == 0, \
+        ('worker init failed', r32('air_state'), r32('air_frame_ready'), r32('air_map_err'))
+    assert r32('photo_count') == 2, ('photo scan', r32('photo_count'))
+    ph = sym['photos'][0]
+    raw = uc.mem_read(ph, 0x50)
+    assert b'DSCF100' in raw, raw[:40]
+
+    # Present one frame into a 960x640 plane and verify every row is a valid full-width run list.
+    uc.mem_write(lengths, bytes(2 * height))
+    uc.mem_write(primary, bytes(stride * height))
+    osd = struct.pack('<QQIII', primary, lengths, width, height, stride)
+    uc.mem_write(sdesc, osd)
+    call(sym['fm_airdrop_draw'][0], sdesc)
+    colors = set()
+    for y in range(height):
+        n = struct.unpack('<H', uc.mem_read(lengths + 2 * y, 2))[0]
+        assert n > 0, ('empty AirDrop row', y)
+        data = uc.mem_read(primary + y * stride, n)
+        x = 0
+        for r in range(0, len(data) - 4, 5):
+            word = struct.unpack_from('<I', data, r)[0]
+            run = data[r + 4] + 1
+            colors.add((word >> 24, (word >> 16) & 0xff, (word >> 8) & 0xff))
+            x += run
+        assert x == width, ('row does not cover the panel', y, x, n)
+    assert len(colors) >= 3, ('AirDrop screen looks blank', len(colors))
+
+    # Key routing through the real input hook: Q -> START -> the app switches to the receiver list.
+    try:
+        uc.mem_map(0x25E3760 & ~0xFFF, 0x2000)
+    except UcError:
+        pass
+    def key(code):
+        uc.mem_write(0x25E3760, struct.pack('<I', code))
+        uc.mem_write(0x25E3768, struct.pack('<H', 0))
+        call(sym['fm_input_hook'][0])
+        return struct.unpack('<I', uc.mem_read(0x25E3760, 4))[0]
+    assert key(0x2c) == 0, 'Q must be consumed while AirDrop is open'
+    assert r32('pressed') == (1 << 3), ('START not delivered to the app', hex(r32('pressed')))
+    sleep_hits[0] = 0
+    call(sym['air_task'][0], count=500_000_000)
+    assert r32('mode') == 1, ('Q did not enter DEVICES', r32('mode'))
+    assert struct.unpack('<I', uc.mem_read(0x24600804, 4))[0] == 1, 'AW_R_SCAN not set'
+
+    # Half-shutter/Record closes the AirDrop screen and returns to the XMOD AIRDROP tab.
+    assert key(0x7) == 0 and call(sym['fm_airdrop_active'][0]) == 0, 'AirDrop did not close'
+    print('airdrop ok: worker init + DCIM scan (2 photos), 640 rows presented as full-width 960-px runs, '
+          'key routing (Q->START->DEVICES, exit closes)')
 
 
 if __name__ == '__main__':

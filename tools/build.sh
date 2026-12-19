@@ -85,6 +85,14 @@ if [ -f "$REPO/recipes/RECIPES.IDX" ]; then
     echo "bundled $(ls "$REPO/recipes/RECIPES/"*.JSN | wc -l | tr -d ' ') recipes into $OUT/FUJIMOD/RECIPES"
 fi
 
+# AirDrop: the app copies FUJIMOD/AIRDROP/* into camera Linux (/tmp/ad). All 11 files airdrop_app.c's
+# up_files[] requires (MC, MB, TUN.KO, TCPAWDL.KO, NEX.BIN, RPI.CLM, OWL, ADSEND, CERT.PEM, KEY.PEM, UP.SH).
+if [ -d "$REPO/airdrop" ]; then
+    mkdir -p "$OUT/FUJIMOD/AIRDROP"
+    cp "$REPO/airdrop/"* "$OUT/FUJIMOD/AIRDROP/"
+    echo "bundled $(ls "$REPO/airdrop/" | wc -l | tr -d ' ') AirDrop files into $OUT/FUJIMOD/AIRDROP"
+fi
+
 echo
 echo "Built: $OUT"
 echo "Copy ffboot.bin, marble_init.bin and the FUJIMOD folder (XCAPE.BIN + RECIPES) to the SD card root."

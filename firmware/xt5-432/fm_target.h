@@ -49,6 +49,20 @@
 #define FM_MENU_OPERATION_ID_ADDR 0x3B3E896u
 #define FM_UI_ACTION_DISPATCH 0x029408FCu
 
+/* AirDrop (airdrop.c): 4.32 counterparts, each derived by masked instruction match against the 4.32
+ * stock ffboot from the 4.31 value named in the comment. */
+#define FM_AIR_TASK_CREATE  0x014c5dfcu  /* 4.31 0x014c5df4, +8 */
+#define FM_AIR_SLEEP        0x014c6320u  /* 4.31 0x014c6318, +8; 432 ledger fuji_native_sleep */
+#define FM_AIR_TICK         0x014c66b0u  /* 4.31 0x014c66a8, +8 */
+#define FM_AIR_EVENT_POST   0x014c68a0u  /* 4.31 0x014c6898, +8 */
+#define FM_AIR_LINUX_WAKE   0x02df3800u  /* 4.31 0x02df3750, +0xb0; only poster of event 0x10000000 on group 0xae */
+#define FM_AIR_SYSTEM       0x02e23dc8u  /* 4.31 0x02e23cf8, +0xd0; SYSTEM shell request (rpmsg id 0x75) */
+#define FM_AIR_LOCK         0x014c6b3cu  /* 4.31 0x014c6b34, +8; lock(id, timeout); shell wrapper uses id 0x96 */
+#define FM_AIR_UNLOCK       0x014c6b9cu  /* 4.31 0x014c6b94, +8 */
+#define FM_AIR_ENDPOINT     0x03a7e100u  /* u64 RPMsg endpoint; SYSTEM waits for it (same as 4.31) */
+#define FM_AIR_ISGC         0x03a7f8b0u  /* u32 isgc layer up (same as 4.31) */
+#define FM_AIR_TSK_POOL     0x023a94c8u  /* same as 4.31; task create's pool address */
+
 
 /* Xcape keys (X-T5: as fuji-xcape upstream). */
 #define FM_KEY_XCAPE_OPEN 0x44u

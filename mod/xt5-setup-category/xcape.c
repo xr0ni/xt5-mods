@@ -18,6 +18,7 @@
 #include "items.h"
 #include "xpan.h"
 #include "trace.h"
+#include "airdrop.h"
 
 uint32_t fm_item_value(unsigned item);
 void fm_setup_category_apply(unsigned setting, unsigned row);
@@ -48,7 +49,7 @@ void fm_halo_reserve(void);                 /* halo.c: its heap block, the first
 #define C_INK    FM_OSD_RGBA(0x0D, 0x0E, 0x0F, 0xFF)   /* text on the bone bar */
 
 enum {
-    TAB_H = 84, TAB_W = 192,
+    TAB_H = 84, TAB_W = 160,             /* six tabs x 160 = 960 px */
     TITLE_Y = 102,
     ROW_Y0 = 150, ROW_PITCH = 72, ROW_BAR = 66, ROWS_MAX = 6,
     LIST_PITCH = 54,
@@ -62,7 +63,7 @@ enum { I_LEAKS, I_HALO, I_BORDERS, I_STAMP, I_GRAIN, I_NR, I_JPEG, I_FRAMING, I_
        I_DESQUEEZE, I_RECIPE, I_MATTE, I_VIGNETTE, I_ROLLOFF, I_SPLIT, I_DCROP, I_LUT, I_LUTFILM, I_OPENGATE };
 _Static_assert(SETUP_CATEGORY_ITEMS == 20, "items.c order: update the XMOD menu tables");
 
-enum { TAB_FILM, TAB_TONE, TAB_COMPOSE, TAB_IMAGE, TAB_RECIPE, TABS };
+enum { TAB_FILM, TAB_TONE, TAB_COMPOSE, TAB_IMAGE, TAB_RECIPE, TAB_AIRDROP, TABS };
 struct tab { const char *name; uint8_t n; uint8_t item[ROWS_MAX]; };
 static const struct tab tabs[TABS] = {
     {"FILM LOOK", 5, {I_LEAKS, I_HALO, I_BORDERS, I_STAMP, I_GRAIN}},
@@ -70,6 +71,7 @@ static const struct tab tabs[TABS] = {
     {"COMPOSE", 6, {I_FRAMING, I_ASPECT, I_SURROUND, I_DCROP, I_MATTE, I_DESQUEEZE}},
     {"IMAGE", 3, {I_NR, I_JPEG, I_OPENGATE}},
     {"RECIPE", 0, {0}},
+    {"AIRDROP", 0, {0}},
 };
 
 /* Row label and help line per item (items.c order). */
@@ -197,7 +199,7 @@ static void ratio_open(void)
 }
 
 static unsigned recipes(void) { return fm_xc_live ? fm_recipe_count() : 0; }
-static unsigned rows_of(unsigned t) { return t == TAB_RECIPE ? recipes() : tabs[t].n; }
+static unsigned rows_of(unsigned t) { return t == TAB_RECIPE ? recipes() : t == TAB_AIRDROP ? 1 : tabs[t].n; }
 static unsigned cur_item(void) { return tabs[fm_xc_tab].item[fm_xc_row]; }
 
 /* ---- drawing helpers ------------------------------------------------------------------------------------ */
@@ -308,6 +310,15 @@ static void icon(const struct fm_osd *o, unsigned t, int x, int y, uint32_t c)
         for (int i = 0; i < 14; ++i)
             span(o, y + 15 + i, x + 17 - i, x + 18 + i > x + 32 ? x + 32 : x + 18 + i, c);
         fill(o, x + 23, y + 9, x + 29, y + 15, c);
+        break;
+    case TAB_AIRDROP:                                /* share arrow leaving a tray */
+        fill(o, x + 4, y + 22, x + 8, y + 34, c), fill(o, x + 28, y + 22, x + 32, y + 34, c);
+        fill(o, x + 4, y + 32, x + 32, y + 36, c);
+        fill(o, x + 16, y + 4, x + 20, y + 26, c);
+        for (int k = 0; k < 8; ++k) {
+            span(o, y + 4 + k, x + 16 - k, x + 18 - k, c);           /* left barb */
+            span(o, y + 4 + k, x + 18 + k, x + 20 + k, c);           /* right barb */
+        }
         break;
     default:                                         /* recipe card with three lines */
         fill(o, x + 4, y, x + 32, y + 36, c);
@@ -505,6 +516,19 @@ void fm_xcape_watch(void)                  /* osd.c, every OSD frame */
     }
 }
 
+static void draw_airdrop(const struct fm_osd *o)
+{
+    title(o, "AIRDROP", "Send photos to a Mac or iPhone");
+    int y = ROW_Y0;
+    if (fm_xc_focus)
+        bar(o, 16, y, (int)o->width - 16, ROW_BAR, C_BONE);
+    else
+        span(o, y + ROW_PITCH - 3, 32, (int)o->width - 32, C_HAIR);
+    text(o, &fm_font_mich17, 40, y + 21, "OPEN AIRDROP", fm_xc_focus ? C_INK : C_BONE86);
+    text_r(o, &fm_font_mich17, VAL_R, y + 21, "OK", fm_xc_focus ? C_INK : C_BONE56);
+    span(o, y + ROW_PITCH - 3, 32, (int)o->width - 32, C_HAIR);
+}
+
 void fm_xcape_draw(const struct fm_osd *o)
 {
     if (!fm_xcape_on)
@@ -515,7 +539,7 @@ void fm_xcape_draw(const struct fm_osd *o)
     }
     if (fm_xc_tab >= TABS)
         fm_xc_tab = 0;
-    if (fm_xc_tab != TAB_RECIPE && fm_xc_row >= tabs[fm_xc_tab].n)
+    if (fm_xc_tab != TAB_RECIPE && fm_xc_tab != TAB_AIRDROP && fm_xc_row >= tabs[fm_xc_tab].n)
         fm_xc_row = 0;
     for (unsigned y = 0; y < o->height; ++y)
         fm_osd_base(o, y, C_BG);
@@ -524,9 +548,11 @@ void fm_xcape_draw(const struct fm_osd *o)
     static const char *const h_tabs[] = {"h", "Tab", "v", "Settings", "BACK", "Close"};
     static const char *const h_list[] = {"v", "Choose", "OK", "Keep", "BACK", "Cancel"};
     static const char *const h_recipe[] = {"v", "Choose", "OK", "Load recipe", "BACK", "Close"};
+    static const char *const h_air[] = {"OK", "Open", "BACK", "Close"};
     static const char *const h_alloff[] = {"OK", "All off", "BACK", "Cancel"};
     if (fm_xc_alloff) {
         if (fm_xc_tab == TAB_RECIPE) draw_recipes(o);
+        else if (fm_xc_tab == TAB_AIRDROP) draw_airdrop(o);
         else title(o, tabs[fm_xc_tab].name, 0), draw_rows(o);
         draw_alloff(o);
         hints(o, h_alloff, 4);
@@ -536,6 +562,11 @@ void fm_xcape_draw(const struct fm_osd *o)
         draw_recipes(o);
         if (fm_xc_focus) hints(o, h_recipe, 6); else hints(o, h_tabs, 6);
             return;
+    }
+    if (fm_xc_tab == TAB_AIRDROP) {
+        draw_airdrop(o);
+        if (fm_xc_focus) hints(o, h_air, 4); else hints(o, h_tabs, 6);
+        return;
     }
     title(o, tabs[fm_xc_tab].name, fm_xc_focus ? help[cur_item()] : 0);
     draw_rows(o);
@@ -629,6 +660,15 @@ void fm_xcape_input(unsigned key)
         case XCK_LEFT: switch_tab(-1); break;
         case XCK_RIGHT: switch_tab(1); break;
         case XCK_DOWN: case XCK_OK: if (rows_of(fm_xc_tab)) fm_xc_focus = 1; break;
+        case XCK_BACK: fm_xcape_close(); break;
+        default: break;
+        }
+        return;
+    }
+    if (fm_xc_tab == TAB_AIRDROP) {                                   /* AIRDROP tab: one action row */
+        switch (key) {
+        case XCK_UP: fm_xc_focus = 0; break;
+        case XCK_OK: fm_airdrop_open(); break;
         case XCK_BACK: fm_xcape_close(); break;
         default: break;
         }
@@ -739,6 +779,10 @@ void fm_input_hook(void)
     unsigned phase = *(const volatile uint16_t *)(uintptr_t)0x25E3768u;
     if (fm_xcape_on)
         fm_osd_repaint_owed();                /* a redraw skipped while a frame was in flight: ask again now */
+    if (fm_airdrop_active()) {
+        fm_keep_awake();                      /* long uploads have no key presses: keep timers from sleeping */
+        fm_airdrop_present_owed();            /* worker rendered a new AirDrop frame: present it from here */
+    }
     if (phase == 0x800)                       /* release: ignore */
         return;
     if (code < 0x8000)                        /* 0x80xx are internal events (~10 a second): counted, not logged */
@@ -749,6 +793,36 @@ void fm_input_hook(void)
     fm_card_flush();                          /* postponed settings/LUT card work, once the still is saved */
     fm_lutfilm_poll();                        /* lutfilm.c: LUT FILMS follow FILM SIMULATION and LUT OPACITY */
     fm_halo_reserve();                        /* halo.c: HALATION's 200 KB, once, from the heap */
+
+    if (fm_airdrop_active()) {                /* AirDrop screen owns its keys while open */
+        if (code == 0x7 || code == 0x5f) {    /* half-shutter / Record: back to the XMOD AIRDROP tab */
+            ev[0] = 0;
+            if (phase == 0) {
+                fm_airdrop_close();
+                fm_keep_awake();
+            }
+            return;
+        }
+        int b = -1;
+        switch (code) {
+        case 0x1: case 0x43: b = 0; break;   /* MENU/OK / stick push -> A */
+        case 0x9:            b = 1; break;   /* BACK -> B */
+        case 0x44:           b = 2; break;   /* dial push -> SELECT (clear marks) */
+        case 0x2c:           b = 3; break;   /* Q -> START (receivers / send) */
+        case 0x5: case 0x3d: b = 4; break;   /* RIGHT */
+        case 0x4: case 0x41: b = 5; break;   /* LEFT */
+        case 0x2: case 0x3b: b = 6; break;   /* UP */
+        case 0x3: case 0x3f: b = 7; break;   /* DOWN */
+        default: return;                       /* other/internal events stay stock's (do not zero ev!) */
+        }
+        ev[0] = 0;                            /* consume repeats/releases of our own mapped keys */
+        if (phase == 0) {
+            fm_keep_awake();
+            fm_airdrop_button(b);
+            fm_osd_repaint();
+        }
+        return;
+    }
 
     if (!fm_xcape_on) {
         /* Only on the plain shooting screen. Playback, the camera MENU (still REC mode underneath: a push
@@ -796,7 +870,15 @@ void fm_input_hook(void)
     case 0x45:           fm_xcape_input(XCK_TABPREV); break;   /* front dial L */
     case 0x46:           fm_xcape_input(XCK_TABNEXT); break;   /* front dial R */
     case 0x9:            fm_xcape_input(XCK_BACK); break;      /* BACK: close a list/editor, or XMOD (consumed) */
-    case 0x7: case 0x5f: fm_xcape_close(); handled = 0; break; /* half-shutter / Record: back to live view */
+    case 0x7: case 0x5f:                                       /* half-shutter / Record: back to live view */
+        if (phase == 0) {
+            fm_xcape_close();
+            fm_keep_awake();
+            ev[0] = 0;                                         /* consume: do not also start a movie etc. */
+            fm_osd_repaint();
+            return;
+        }
+        handled = 0; break;
     default: handled = 0; break;
     }
     if (handled) {

@@ -11,6 +11,7 @@
 #include "osd.h"
 #include "fm_target.h"
 #include "trace.h"
+#include "airdrop.h"
 
 void fm_xcape_watch(void);
 extern int osd_convert_install(int row, int arg);
@@ -307,6 +308,7 @@ int fm_osd_install(int row, const void *buffer_row, void *primary, uint16_t *len
 {
     const uint16_t *size = buffer_row;
     ++fm_osd_frames;
+    fm_airdrop_boot();                        /* create the AirDrop worker once, on the display task */
     rehook_check();                           /* first: the hooks below and the still path rely on them */
 #if FM_XC_TOGGLE_GATE
     fm_xcape_heal();

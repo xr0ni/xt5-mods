@@ -55,7 +55,9 @@
     "lut.c",
     "matte.c",
     "recipe_exif.c",
-    "sidecar.c"
+    "sidecar.c",
+    "airdrop.c",
+    "airdrop_app.c"
   ],
   "allow_raw": true,
   "flags": "-Os -mgeneral-regs-only -fno-strict-aliasing -fno-builtin",

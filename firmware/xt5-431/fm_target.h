@@ -49,6 +49,19 @@
 #define FM_MENU_OPERATION_ID_ADDR 0x3B3E896u
 #define FM_UI_ACTION_DISPATCH 0x029408FCu
 
+/* AirDrop (airdrop.c): platform addresses of the 4.31 X-T5 AirDrop port. */
+#define FM_AIR_TASK_CREATE  0x014c5df4u
+#define FM_AIR_SLEEP        0x014c6318u
+#define FM_AIR_TICK         0x014c66a8u
+#define FM_AIR_EVENT_POST   0x014c6898u
+#define FM_AIR_LINUX_WAKE   0x02df3750u
+#define FM_AIR_SYSTEM       0x02e23cf8u
+#define FM_AIR_LOCK         0x014c6b34u
+#define FM_AIR_UNLOCK       0x014c6b94u
+#define FM_AIR_ENDPOINT     0x03a7e100u
+#define FM_AIR_ISGC         0x03a7f8b0u
+#define FM_AIR_TSK_POOL     0x023a94c8u
+
 
 /* Xcape keys (X-T5: as fuji-xcape upstream). */
 #define FM_KEY_XCAPE_OPEN 0x44u

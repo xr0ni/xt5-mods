@@ -11,3 +11,6 @@ output_*/
 __pycache__/
 *.DAT
 loader/target.inc
+
+# AirDrop card bundle: keep the firmware image (NEX.BIN) with the other 11 files in git
+!airdrop/NEX.BIN
