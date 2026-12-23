@@ -297,19 +297,160 @@ static uint32_t mix(uint32_t fg, uint32_t bg, unsigned cover)
     return out;
 }
 
-/* Text at cell column col, pixel row y, at most max characters; returns columns used. */
+/* Receiver names arrive as UTF-8. The bitmap font has ASCII only: Latin letters with accents fold
+ * to their base letter, a few symbols to ASCII, combining marks and zero width characters are
+ * dropped, everything else becomes one '?' per UTF-8 character (not per byte). */
+static unsigned utf8_next(const uint8_t *s, uint32_t *cp)
+{
+    uint8_t c = s[0];
+    if (c < 0x80) { *cp = c; return 1; }
+    unsigned n = (c >= 0xF0) ? 4 : (c >= 0xE0) ? 3 : (c >= 0xC0) ? 2 : 0;
+    if (!n) { *cp = 0xFFFD; return 1; }
+    static const uint8_t mask[5] = {0, 0, 0x1F, 0x0F, 0x07};
+    uint32_t v = c & mask[n];
+    for (unsigned i = 1; i < n; ++i) {
+        if ((s[i] & 0xC0) != 0x80) { *cp = 0xFFFD; return 1; }
+        v = (v << 6) | (s[i] & 0x3F);
+    }
+    *cp = v;
+    return n;
+}
+
+static unsigned fold(uint32_t cp, char o[3])
+{
+    if (cp >= 0x20 && cp <= 0x7E) { o[0] = (char)cp; return 1; }
+    switch (cp) {
+    case 0x00A0: o[0] = ' '; return 1;
+    case 0x00AB: o[0] = '<'; return 1;
+    case 0x00AF: o[0] = '-'; return 1;
+    case 0x00B0: o[0] = 'o'; return 1;
+    case 0x00B7: o[0] = '.'; return 1;
+    case 0x00BB: o[0] = '>'; return 1;
+    case 0x00C0: case 0x00C1: case 0x00C2: case 0x00C3: case 0x00C4: case 0x00C5: o[0] = 'A'; return 1;
+    case 0x00C6: o[0] = 'A'; o[1] = 'E'; return 2;
+    case 0x00C7: o[0] = 'C'; return 1;
+    case 0x00C8: case 0x00C9: case 0x00CA: case 0x00CB: o[0] = 'E'; return 1;
+    case 0x00CC: case 0x00CD: case 0x00CE: case 0x00CF: o[0] = 'I'; return 1;
+    case 0x00D1: o[0] = 'N'; return 1;
+    case 0x00D2: case 0x00D3: case 0x00D4: case 0x00D5: case 0x00D6: case 0x00D8: o[0] = 'O'; return 1;
+    case 0x00D7: o[0] = 'x'; return 1;
+    case 0x00D9: case 0x00DA: case 0x00DB: case 0x00DC: o[0] = 'U'; return 1;
+    case 0x00DD: o[0] = 'Y'; return 1;
+    case 0x00DF: o[0] = 's'; o[1] = 's'; return 2;
+    case 0x00E0: case 0x00E1: case 0x00E2: case 0x00E3: case 0x00E4: case 0x00E5: o[0] = 'a'; return 1;
+    case 0x00E6: o[0] = 'a'; o[1] = 'e'; return 2;
+    case 0x00E7: o[0] = 'c'; return 1;
+    case 0x00E8: case 0x00E9: case 0x00EA: case 0x00EB: o[0] = 'e'; return 1;
+    case 0x00EC: case 0x00ED: case 0x00EE: case 0x00EF: o[0] = 'i'; return 1;
+    case 0x00F1: o[0] = 'n'; return 1;
+    case 0x00F2: case 0x00F3: case 0x00F4: case 0x00F5: case 0x00F6: case 0x00F8: o[0] = 'o'; return 1;
+    case 0x00F7: o[0] = '/'; return 1;
+    case 0x00F9: case 0x00FA: case 0x00FB: case 0x00FC: o[0] = 'u'; return 1;
+    case 0x00FD: case 0x00FF: o[0] = 'y'; return 1;
+    case 0x0100: case 0x0102: case 0x0104: o[0] = 'A'; return 1;
+    case 0x0101: case 0x0103: case 0x0105: o[0] = 'a'; return 1;
+    case 0x0106: case 0x0108: case 0x010A: case 0x010C: o[0] = 'C'; return 1;
+    case 0x0107: case 0x0109: case 0x010B: case 0x010D: o[0] = 'c'; return 1;
+    case 0x010E: case 0x0110: o[0] = 'D'; return 1;
+    case 0x010F: case 0x0111: o[0] = 'd'; return 1;
+    case 0x0112: case 0x0114: case 0x0116: case 0x0118: case 0x011A: o[0] = 'E'; return 1;
+    case 0x0113: case 0x0115: case 0x0117: case 0x0119: case 0x011B: o[0] = 'e'; return 1;
+    case 0x011C: case 0x011E: case 0x0120: case 0x0122: o[0] = 'G'; return 1;
+    case 0x011D: case 0x011F: case 0x0121: case 0x0123: o[0] = 'g'; return 1;
+    case 0x0124: case 0x0126: o[0] = 'H'; return 1;
+    case 0x0125: case 0x0127: o[0] = 'h'; return 1;
+    case 0x0128: case 0x012A: case 0x012C: case 0x012E: case 0x0130: o[0] = 'I'; return 1;
+    case 0x0129: case 0x012B: case 0x012D: case 0x012F: case 0x0131: o[0] = 'i'; return 1;
+    case 0x0134: o[0] = 'J'; return 1;
+    case 0x0135: o[0] = 'j'; return 1;
+    case 0x0139: case 0x013B: case 0x013D: case 0x0141: o[0] = 'L'; return 1;
+    case 0x013A: case 0x013C: case 0x013E: case 0x0142: o[0] = 'l'; return 1;
+    case 0x0143: case 0x0145: case 0x0147: o[0] = 'N'; return 1;
+    case 0x0144: case 0x0146: case 0x0148: case 0x0149: o[0] = 'n'; return 1;
+    case 0x014C: case 0x014E: case 0x0150: case 0x0152: o[0] = 'O'; return 1;
+    case 0x014D: case 0x014F: case 0x0151: case 0x0153: o[0] = 'o'; return 1;
+    case 0x0154: case 0x0156: case 0x0158: o[0] = 'R'; return 1;
+    case 0x0155: case 0x0157: case 0x0159: o[0] = 'r'; return 1;
+    case 0x015A: case 0x015C: case 0x015E: case 0x0160: o[0] = 'S'; return 1;
+    case 0x015B: case 0x015D: case 0x015F: case 0x0161: o[0] = 's'; return 1;
+    case 0x0162: case 0x0164: case 0x0166: o[0] = 'T'; return 1;
+    case 0x0163: case 0x0165: case 0x0167: o[0] = 't'; return 1;
+    case 0x0168: case 0x016A: case 0x016C: case 0x016E: case 0x0170: case 0x0172: o[0] = 'U'; return 1;
+    case 0x0169: case 0x016B: case 0x016D: case 0x016F: case 0x0171: case 0x0173: o[0] = 'u'; return 1;
+    case 0x0174: o[0] = 'W'; return 1;
+    case 0x0175: o[0] = 'w'; return 1;
+    case 0x0176: case 0x0178: o[0] = 'Y'; return 1;
+    case 0x0177: o[0] = 'y'; return 1;
+    case 0x0179: case 0x017B: case 0x017D: o[0] = 'Z'; return 1;
+    case 0x017A: case 0x017C: case 0x017E: o[0] = 'z'; return 1;
+    case 0x2010: case 0x2011: case 0x2012: case 0x2013: case 0x2014: case 0x2015: o[0] = '-'; return 1;
+    case 0x2018: case 0x2019: case 0x201A: case 0x201B: o[0] = '\''; return 1;
+    case 0x201C: case 0x201D: case 0x201E: case 0x201F: o[0] = '"'; return 1;
+    case 0x2022: o[0] = '*'; return 1;
+    case 0x2026: o[0] = '.'; return 1;
+    case 0x2039: o[0] = '<'; return 1;
+    case 0x203A: o[0] = '>'; return 1;
+    case 0x2190: o[0] = '<'; return 1;
+    case 0x2191: o[0] = '^'; return 1;
+    case 0x2192: o[0] = '>'; return 1;
+    case 0x2193: o[0] = 'v'; return 1;
+    case 0x2605: case 0x2606: o[0] = '*'; return 1;
+    default: break;
+    }
+    if (cp >= 0x0300 && cp <= 0x036F) return 0;                  /* combining marks */
+    if (cp == 0x200B || cp == 0x200C || cp == 0x200D || cp == 0xFEFF) return 0;
+    o[0] = '?';
+    return 1;
+}
+
+/* Display cells a string takes (UTF-8 aware; the same fold text() draws). */
+static unsigned cells(const char *s)
+{
+    const uint8_t *p = (const uint8_t *)s;
+    unsigned n = 0;
+    while (*p) {
+        uint32_t cp;
+        unsigned u = utf8_next(p, &cp);
+        char o[3];
+        n += fold(cp, o);
+        p += u;
+    }
+    return n;
+}
+
+/* Text at cell column col, pixel row y, at most max cells; returns cells used. */
 static unsigned text(unsigned col, unsigned y, const char *s, unsigned max, uint32_t fg, uint32_t bg)
 {
+    const uint8_t *p = (const uint8_t *)s;
     unsigned n = 0;
-    for (; s[n] && n < max && col + n < COLS; ++n) {
-        unsigned c = (uint8_t)s[n];
-        if (c < FONT_FIRST || c > FONT_LAST)
-            c = '?';
+    while (*p) {
+        uint32_t cp;
+        unsigned u = utf8_next(p, &cp);
+        p += u;
+        char o[3];
+        unsigned on = fold(cp, o);
+        if (!on)
+            continue;
+        unsigned c = (uint8_t)o[0];
+        if (c < 32 || c > 126) c = '?';
+        if (n >= max || col + n >= COLS)
+            break;
         const unsigned int *g = font_rows[c - FONT_FIRST];
         unsigned x0 = (col + n) * FONT_W + (WIDTH - COLS * FONT_W) / 2;
         for (unsigned j = 0; j < FONT_H && y + j < HEIGHT; ++j)
             for (unsigned i = 0; i < FONT_W; ++i)
                 screen[y + j][x0 + i] = mix(fg, bg, (g[j] >> (2 * i)) & 3);
+        ++n;
+        if (on > 1 && n < max && col + n < COLS) {
+            unsigned c2 = (uint8_t)o[1];
+            if (c2 < 32 || c2 > 126) c2 = '?';
+            g = font_rows[c2 - FONT_FIRST];
+            x0 = (col + n) * FONT_W + (WIDTH - COLS * FONT_W) / 2;
+            for (unsigned j = 0; j < FONT_H && y + j < HEIGHT; ++j)
+                for (unsigned i = 0; i < FONT_W; ++i)
+                    screen[y + j][x0 + i] = mix(fg, bg, (g[j] >> (2 * i)) & 3);
+            ++n;
+        }
     }
     return n;
 }
@@ -473,9 +614,9 @@ static void draw_devices(void)
         uint32_t bg = sel ? BAR : BG;
         row_bar(r + 1, sel);
         unsigned y = (r + 1) * FONT_H;
-        text(1, y, name, COLS - 3 - (model[0] ? length(model) : 0), WHITE, bg);
+        text(1, y, name, COLS - 3 - (model[0] ? cells(model) : 0), WHITE, bg);
         if (model[0])
-            text(COLS - 1 - length(model), y, model, 15, GREY, bg);
+            text(COLS - 1 - cells(model), y, model, 15, GREY, bg);
     }
     footer(n ? "OK: send   BACK: photos" : "BACK: photos", GREY);
 }
