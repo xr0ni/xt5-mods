@@ -88,6 +88,15 @@ different channel helper that reads `0x03a800f0` — never 1 — so `echo up` ne
 hardware setup and address-patched for this window. The RTOS app/host/menu path and the frame/input
 behaviour are verified in the emulator (`airdrop ok: ...`).
 
+## Receiver support
+
+- **Mac / iPhone**: stock Apple AirDrop, no changes needed.
+- **Android (Quick Share)**: works after small tweaks — Samsung Galaxy S25 (One UI 9.0) tested.
+  In the EU set `UP.SH` to channel 44 with `ccode=DE` (AWDL social channel by region), use the
+  `ADSEND` build with the receiver TLS-leaf pin relaxed (Quick Share presents a new leaf on the
+  send connection), and generate `FUJIMOD/PHOTOS.IDX` for the card. Full findings and build steps:
+  [AIRDROP_QUICKSHARE_2026-12-23.md](AIRDROP_QUICKSHARE_2026-12-23.md).
+
 ## Verification
 
 ```

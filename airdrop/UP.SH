@@ -23,7 +23,7 @@ if grep -q '^bcmdhd ' /proc/modules; then
 else
     say "loading Wi-Fi"
     cp $A/nex.bin /etc/bm25/nex.bin && cp $A/rpi.clm /etc/bm25/rpi.clm || fail "copy firmware"
-    sed -e s/ccode=XX/ccode=KR/ /etc/bm25/bm25.txt >/etc/bm25/nv.txt || fail "nvram"
+    sed -e s/ccode=XX/ccode=DE/ /etc/bm25/bm25.txt >/etc/bm25/nv.txt || fail "nvram"
     # Memory dump mode 2, read by the driver when it loads: after a trap in the chip's firmware
     # it dumps the chip's memory (its buffer and /tmp) and goes on. Without the file the mode is
     # 3, which ends in the driver's own BUG_ON and a dead kernel, and that froze the camera's UI in
@@ -47,7 +47,7 @@ while [ ! -e /sys/class/net/wlan0 ] && [ $i -lt $NAPS ]; do nap; i=$((i + 1)); d
 echo 1 >/proc/sys/net/ipv6/conf/wlan0/disable_ipv6 || fail "wlan0 ipv6 off"
 ip link set wlan0 arp off 2>/dev/null
 ip link set wlan0 up
-wl chanspec 149 >/dev/null 2>&1
+wl chanspec 44 >/dev/null 2>&1
 wl monitor 2
 [ "$(wl monitor)" = 2 ] || fail "monitor mode"
 # One try per frame. The chip retries an injected unicast frame while it waits for an ACK; when the
@@ -80,13 +80,13 @@ say "starting AWDL"
 # 40 MHz block 149+153 has none. 149/40 with VHT40 MCS 7 (150 Mbit/s, rate byte 0x80|1<<4|7);
 # WIDTH=80 or 20 picks the others. If the chip refuses the width, legacy 54 as before.
 case "${WIDTH:-40}" in
-    80) CSW=149/80 RAW=${RAW80:-0xa5} ;;
-    40) CSW=149/40 RAW=${RAW40:-0x97} ;;
-    *)  CSW=149 RAW=${RAW20:-0xc7} ;;
+    80) CSW=44/80 RAW=${RAW80:-0xa5} ;;
+    40) CSW=44/40 RAW=${RAW40:-0x97} ;;
+    *)  CSW=44 RAW=${RAW20:-0xc7} ;;
 esac
 wl chanspec $CSW >/dev/null 2>&1
 CS=$(wl chanspec 2>/dev/null)
-case "$CSW" in 149) ;; *) case "$CS" in "$CSW"*|149l*|151/40*|155/80*) ;; *) wl chanspec 149 >/dev/null 2>&1; RAW= ;; esac ;; esac
+case "$CSW" in 44) ;; *) case "$CS" in "$CSW"*|44*|46*) ;; *) wl chanspec 44 >/dev/null 2>&1; RAW= ;; esac ;; esac
 # Back-to-back frames inside one channel access where the firmware allows it (nexmon thread).
 wl frameburst 1 >/dev/null 2>&1
 echo "chanspec $CS rate byte ${RAW:-legacy} frameburst $(wl frameburst 2>&1)" >>$A/retry.txt
@@ -112,12 +112,12 @@ if [ "${ROMREAD-0}" = 1 ]; then
 fi
 # Fast path: VHT 40 MHz MCS 7 (raw 0x97, mapped by the fixed NEX.BIN), 250 us between unicast frames
 # to keep the chip queue shallow without the old 2.5 ms serialisation.
-pidof owl >/dev/null || OWL_SCB_BLOCK=$SCB OWL_BA=$BA OWL_RATE=${OWL_RATE:-24} OWL_GAP_US=${OWL_GAP:-250} OWL_BATCH=${OWL_BATCH:-32} $A/owl -i wlan0 -N -c 149 -S intersect >$A/owl.log 2>&1 </dev/null &
+pidof owl >/dev/null || OWL_SCB_BLOCK=$SCB OWL_BA=$BA OWL_RATE=${OWL_RATE:-24} OWL_GAP_US=${OWL_GAP:-250} OWL_BATCH=${OWL_BATCH:-32} $A/owl -i wlan0 -N -c 44 -S intersect >$A/owl.log 2>&1 </dev/null &
 i=0
 while [ ! -e /sys/class/net/awdl0 ] && [ $i -lt $NAPS ]; do nap; i=$((i + 1)); done
 [ -e /sys/class/net/awdl0 ] || fail "no awdl0"
 # OWL's start may set the channel through nl80211 (20 MHz): 80 MHz again for VHT frames.
-[ "$CSW" != 149 ] && [ "$(wl chanspec 2>/dev/null)" != "$CS" ] && wl chanspec $CSW >/dev/null 2>&1
+[ "$CSW" != 44 ] && [ "$(wl chanspec 2>/dev/null)" != "$CS" ] && wl chanspec $CSW >/dev/null 2>&1
 echo "chanspec after owl $(wl chanspec 2>/dev/null)" >>$A/retry.txt
 # Camera 2026-12-11 (card-airdrop-e33): the upload held cwnd = ssthresh = 27 segments over a
 # ~50 ms AWDL round trip, cut by 0.3% retransmits that may be reordering (chip retries) rather

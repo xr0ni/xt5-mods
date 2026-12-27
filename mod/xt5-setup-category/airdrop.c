@@ -113,6 +113,51 @@ static char shell_buf[0x800];            /* worker scratch for the Linux shell c
 static char shell_res[0x800];            /* worker scratch for the SYSTEM reply */
 static u8 air_index[32768];              /* FUJIMOD\PHOTOS.IDX, read once by the worker before init */
 unsigned read_file(const char *name, void *buf, unsigned cap);   /* menu.c, A:\FUJIMOD\<name> */
+void write_file(const char *name, const void *data, unsigned size);   /* menu.c, A:\FUJIMOD\<name> */
+
+/* Diagnostics: the worker appends what the Linux bring-up does to A:\FUJIMOD\AIRDROP.TXT (worker
+ * task only, never the render hook). Guarded by fm_xc_live so the emulator checks do not touch FS. */
+static char air_diag[16384];
+static unsigned air_diag_n;
+static void diag_s(const char *t)
+{
+    while (*t && air_diag_n + 1 < sizeof air_diag)
+        air_diag[air_diag_n++] = *t++;
+    air_diag[air_diag_n] = 0;
+}
+static void diag_c(char c)
+{
+    if (air_diag_n + 1 < sizeof air_diag) {
+        air_diag[air_diag_n++] = c;
+        air_diag[air_diag_n] = 0;
+    }
+}
+static void diag_hex(const char *label, u64 v, unsigned nibbles)
+{
+    diag_s(label);
+    diag_s("=0x");
+    for (int i = (int)(nibbles * 4) - 4; i >= 0; i -= 4)
+        diag_c("0123456789abcdef"[(v >> i) & 15]);
+}
+static void diag_dec(const char *label, u32 v)
+{
+    char t[12];
+    unsigned k = sizeof t;
+    t[--k] = 0;
+    do { t[--k] = (char)('0' + v % 10); v /= 10; } while (v);
+    diag_s(label);
+    diag_s(&t[k]);
+}
+static u64 diag_ep(void) { return fm_xc_live ? (u64)AIR_ENDPOINT : 0; }
+static u32 diag_isgc(void) { return fm_xc_live ? (u32)AIR_ISGC : 0; }
+static unsigned air_diag_saved;
+static void diag_flush(void)
+{
+    if (!fm_xc_live || !air_diag_n || air_diag_n == air_diag_saved)
+        return;
+    write_file("AIRDROP.TXT", air_diag, air_diag_n);
+    air_diag_saved = air_diag_n;
+}
 
 /* 100 Hz clock for the app (its timeouts and UI ticks). Use the generic counter directly:
  * xt5-mods' trace.c already reads cntvct_el0/cntfrq_el0 from every task. (The old 4.31 AirDrop
@@ -224,7 +269,33 @@ static int linux_ready(void)
  * wrapper calls it. Returns 0 with the reply in out (NUL-terminated), -1 while Linux is down. */
 static int shell(const char *cmd, char *out, unsigned cap)
 {
-    if (!fm_xc_live || !linux_ready())
+    if (!fm_xc_live)
+        return -1;
+    static char dcmd[16];
+    static int dready = -1;
+    static char dres[36];
+    char sig[16];
+    unsigned k = 0;
+    while (cmd[k] && k < 15) { sig[k] = cmd[k]; ++k; }
+    sig[k] = 0;
+    int ready = linux_ready();
+    int same_cmd = (dready == ready);
+    for (unsigned i = 0; same_cmd && i <= k; ++i)
+        if (sig[i] != dcmd[i])
+            same_cmd = 0;
+    if (!same_cmd) {
+        for (unsigned i = 0; i <= k; ++i)
+            dcmd[i] = sig[i];
+        dready = ready;
+        diag_s("shell ");
+        for (unsigned i = 0; i < 12 && cmd[i]; ++i)
+            diag_c(cmd[i]);
+        diag_hex(" ep", diag_ep(), 16);
+        diag_hex(" isgc", diag_isgc(), 8);
+        diag_s(ready ? " up\n" : " not-ready\n");
+        diag_flush();
+    }
+    if (!ready)
         return -1;
     unsigned n = 0;
     while (cmd[n] && n < sizeof shell_buf - 1)
@@ -234,16 +305,42 @@ static int shell(const char *cmd, char *out, unsigned cap)
     AIR_LOCK(0x96u, -1);
     int r = AIR_SYSTEM(0x640, shell_buf, shell_res);
     AIR_UNLOCK(0x96u);
+    char res[36];
+    unsigned q = 0;
+    while (q < 35 && shell_res[q]) {
+        char c = shell_res[q];
+        res[q] = (c == '\n') ? ' ' : ((c >= 32 && c < 127) ? c : '.');
+        ++q;
+    }
+    res[q] = 0;
+    int same_res = 1;
+    for (unsigned i = 0; i <= q; ++i)
+        if (res[i] != dres[i])
+            same_res = 0;
+    if (!same_cmd || !same_res) {
+        for (unsigned i = 0; i <= q; ++i)
+            dres[i] = res[i];
+        diag_dec("shell r", (u32)r);
+        diag_s(" out ");
+        diag_s(res);
+        diag_s("\n");
+        diag_flush();
+    }
     if (r < 0)
         return -1;
     shell_res[sizeof shell_res - 1] = 0;
-    unsigned k = 0;
+    k = 0;
     while (shell_res[k] && k + 1 < cap)
         out[k] = shell_res[k], ++k;
     out[k] = 0;
     return 0;
 }
-static void linux_start(void) { air_want_linux = 1; }   /* actual wake happens after the first frame is rendered */
+static void linux_start(void)
+{
+    air_want_linux = 1;   /* actual wake happens after the first frame is rendered */
+    diag_s("linux_start\n");
+    diag_flush();
+}
 
 /* X-T5 Wi-Fi/network module power-on: the same clock/rail/pinmux sequence the stock Wi-Fi handler
  * runs (4.32 @ 0x2c83f8c): set the network state 0, route the five interface clocks/pins to
@@ -253,13 +350,25 @@ static void wifi_power(void)
 {
     if (!fm_xc_live)
         return;
+    diag_s("wifi_power\n");
+    diag_flush();
     typedef void (*pin_fn)(u32, u32);
     ((void (*)(u32))(uintptr_t)0x02df3838u)(0);
+    diag_s("wp state0\n");
+    diag_flush();
     PIN1(0x00040009u, 3); PIN1(0x00040000u, 3); PIN1(0x00040001u, 3); PIN1(0x00040002u, 3); PIN1(0x00040003u, 3);
+    diag_s("wp pin1\n");
+    diag_flush();
     PIN2(0x00040008u, 1); PIN2(0x00040009u, 1); PIN2(0x00040000u, 1); PIN2(0x00040001u, 1); PIN2(0x00040002u, 1);
     PIN2(0x00040003u, 1);
+    diag_s("wp pin2\n");
+    diag_flush();
     ((void (*)(void))(uintptr_t)0x05795858u)();
+    diag_s("wp refresh\n");
+    diag_flush();
     AIR_SLEEP(5);                                     /* ~50 ms for the rails before Linux wake */
+    diag_s("wp sleep\n");
+    diag_flush();
 }
 /* True while the stock BLE stack is up and advertising (the GFX host's Bluetooth notice check). */
 static int ble_ready(void)
@@ -406,10 +515,21 @@ static void air_render_all(void)
 
 static void air_task(void)
 {
+    static int diag_open;
+    static u32 diag_at;
     for (;;) {
         AIR_SLEEP(2);                                  /* 20 ms = two 100 Hz ticks */
-        if (!air_go)
+        if (!air_go) {
+            diag_open = 0;
             continue;
+        }
+        if (!diag_open) {
+            diag_open = 1;
+            diag_hex("open ep", diag_ep(), 16);
+            diag_hex(" isgc", diag_isgc(), 8);
+            diag_s("\n");
+            diag_flush();
+        }
         if (!air_mapped) {
             int m = air_map_window();
             if (m) {
@@ -418,6 +538,8 @@ static void air_task(void)
             }
             air_map_err = 0;
             air_mapped = 1;
+            diag_s("mapped\n");
+            diag_flush();
         }
         if (air_state == 0) {
             air_state = 1;
@@ -427,8 +549,14 @@ static void air_task(void)
             unsigned ilen = fm_xc_live ? read_file("PHOTOS.IDX", air_index, sizeof air_index)
                                        : air_host.index_len;
             air_host.index_len = ilen;
+            diag_dec("index", ilen);
+            diag_s("\n");
+            diag_flush();
             __asm__ volatile("dsb ish" ::: "memory");
             int r = airdrop_payload.init((const u8 *)&air_host, sizeof air_host, 0, air_tick());
+            diag_dec("init r", (u32)r);
+            diag_s("\n");
+            diag_flush();
             if (r) {
                 air_state = 3;                         /* refused: keep the stock/XMOD screen */
                 continue;
@@ -437,17 +565,75 @@ static void air_task(void)
             air_render_all();
             air_state = 2;
             air_need_present = 1;                      /* input task calls fm_osd_repaint (safe context) */
+            diag_s("frame ready\n");
+            diag_flush();
+            diag_at = air_tick();
             if (air_want_linux) {
                 air_want_linux = 0;
                 if (fm_xc_live) {
                     AIR_LINUX_WAKE();                  /* wake Linux only after the frame is ready */
                     air_wake_at = air_tick();
                     air_wake_n = 1;
+                    diag_dec("wake", air_wake_n);
+                    diag_hex(" ep", diag_ep(), 16);
+                    diag_hex(" isgc", diag_isgc(), 8);
+                    diag_s("\n");
+                    diag_flush();
                 }
             }
             continue;
         }
         if (air_state == 2) {
+            u32 now = air_tick();
+            if (now - diag_at >= 500u) {               /* status every 5 s while active */
+                diag_at = now;
+                diag_dec("t", now);
+                diag_hex(" ep", diag_ep(), 16);
+                diag_hex(" isgc", diag_isgc(), 8);
+                diag_dec(" wake", air_wake_n);
+                if (fm_xc_live) {
+                    const volatile u32 *w32 = (const volatile u32 *)(const void *)(uintptr_t)AW_PHYS;
+                    diag_hex(" beat", w32[AW_L_BEAT / 4], 8);
+                    diag_dec(" cnt", w32[AW_L_COUNT / 4]);
+                    diag_dec(" seq", w32[AW_L_LIST_SEQ / 4]);
+                    if (w32[AW_L_COUNT / 4]) {
+                        const volatile u8 *d = (const volatile u8 *)(uintptr_t)(AW_PHYS + AW_L_DEV);
+                        diag_s(" dev ");
+                        for (unsigned i = 0; i < 30 && d[4 + i] >= 32 && d[4 + i] < 127; ++i)
+                            diag_c((char)d[4 + i]);
+                    }
+                }
+                static unsigned diag_pl_seen;
+                unsigned pl = 0;
+                const char *pt = airdrop_payload.log ? airdrop_payload.log(&pl) : 0;
+                if (pt && pl && pl != diag_pl_seen) {
+                    diag_pl_seen = pl;
+                    diag_s(" | ");
+                    unsigned lim = pl < 600 ? pl : 600;
+                    for (unsigned i = 0; i < lim; ++i) {
+                        char c = pt[i];
+                        if (!c)
+                            continue;
+                        diag_c(c == '\n' ? '|' : (c >= 32 && c < 127 ? c : '.'));
+                    }
+                }
+                diag_s("\n");
+                diag_flush();
+            }
+            static u32 diag_lx_at;
+            if (fm_xc_live && linux_ready() && now - diag_lx_at >= 300u) {
+                diag_lx_at = now;
+                char lb[600];
+                if (!shell("tail -c 200 /tmp/ad/svc.log; echo ==O==; tail -c 250 /tmp/ad/owl.log; echo ==R==; cat /tmp/ad/retry.txt", lb, sizeof lb)) {
+                    diag_s("LX ");
+                    for (unsigned i = 0; lb[i] && i < 500; ++i) {
+                        char c = lb[i];
+                        diag_c(c == '\n' ? '|' : ((c >= 32 && c < 127) ? c : '.'));
+                    }
+                    diag_s("\n");
+                    diag_flush();
+                }
+            }
             if (airdrop_payload.step(air_tick())) {    /* 1 when the screen changed */
                 air_render_all();
                 air_need_present = 1;
@@ -455,11 +641,15 @@ static void air_task(void)
             /* The Linux load task may not be waiting yet when the first post lands: post again once a
              * second until the guest announces its RPMsg endpoint (capped so a missing Linux never loops). */
             if (fm_xc_live && air_wake_n && air_wake_n < 30 && !linux_ready()) {
-                u32 now = air_tick();
                 if (now - air_wake_at >= 100u) {       /* 1 s at the app's 100 Hz clock */
                     AIR_LINUX_WAKE();
                     air_wake_at = air_tick();
                     air_wake_n++;
+                    diag_dec("wake", air_wake_n);
+                    diag_hex(" ep", diag_ep(), 16);
+                    diag_hex(" isgc", diag_isgc(), 8);
+                    diag_s("\n");
+                    diag_flush();
                 }
             }
         }
