@@ -604,7 +604,7 @@ static void draw_devices(void)
         for (unsigned d = 0; d < dots; ++d) msg[k++] = '.';
         msg[k] = 0;
         text(1, 2 * FONT_H, msg, COLS - 2, GREY, BG);
-        text(1, 4 * FONT_H, "AirDrop on the Mac or iPhone:", COLS - 2, GREY, BG);
+        text(1, 4 * FONT_H, "AirDrop on Mac, iPhone or Android:", COLS - 2, GREY, BG);
         text(1, 5 * FONT_H, "Everyone for 10 Minutes", COLS - 2, GREY, BG);
     }
     for (unsigned r = 0; r < n && r < LIST_ROWS; ++r) {

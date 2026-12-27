@@ -518,7 +518,7 @@ void fm_xcape_watch(void)                  /* osd.c, every OSD frame */
 
 static void draw_airdrop(const struct fm_osd *o)
 {
-    title(o, "AIRDROP", "Send photos to a Mac or iPhone");
+    title(o, "AIRDROP", "Send to Mac, iPhone or Android");
     int y = ROW_Y0;
     if (fm_xc_focus)
         bar(o, 16, y, (int)o->width - 16, ROW_BAR, C_BONE);
